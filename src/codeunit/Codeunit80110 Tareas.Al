@@ -6029,6 +6029,9 @@ codeunit 7001148 GTask
             JsonOrden.Add('dosier', IncidenciaDetalle."No.");
             AgregarMediosDosierOrdenJson(IncidenciaDetalle, JsonAdjuntos);
         end;
+        if OrdenTrabajoEsFijacion(UserTask) then
+            AgregarImagenesFijacionOrdenJson(UserTask.OrdenFijacion, JsonAdjuntos);
+        AgregarAdjuntosParteMediosJson(TimeSheetHeader."No.", JsonAdjuntos);
 
         Clear(JsonLineasOut);
         if JsonLineaFull.Get('lineas', JsonLineasToken) then begin
@@ -6069,7 +6072,14 @@ codeunit 7001148 GTask
         JsonOut.Add('puedeFinalizar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada);
         JsonOut.Add('puedeValorar', EsSupervisorOrden and OrdenFinalizada and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto));
         JsonOut.Add('puedeFirmar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada and not FirmaTecnicoTiene(TimeSheetHeader));
+        JsonOut.Add('puedeSubirAdjuntos',
+            EsAsignado and
+            (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and
+            not OrdenFinalizada and
+            OrdenTrabajoEsFijacion(UserTask));
+        JsonOut.Add('esFijacion', OrdenTrabajoEsFijacion(UserTask));
         JsonOut.Add('esSupervisor', EsSupervisorOrden);
+        JsonOrden.Add('ordenFijacion', UserTask.OrdenFijacion);
         JsonOut.Add('orden', JsonOrden.AsToken());
         JsonOut.Add('lineas', JsonLineasOut.AsToken());
         JsonOut.Add('adjuntos', JsonAdjuntos.AsToken());
@@ -6236,6 +6246,200 @@ codeunit 7001148 GTask
             JsonOut.Add('mensaje', 'Cambios guardados.');
         JsonOut.WriteTo(ResultText);
         exit(ResultText);
+    end;
+
+    /// <summary>
+    /// Sube foto o adjunto a una orden de fijación (ordenes.malla.es).
+    /// JSON: {"idGtask":"...","no_parte":"...","nombre":"...","mimeType":"image/jpeg","tipoMedio":"image","contenido":"base64..."}.
+    /// </summary>
+    [ServiceEnabled]
+    procedure PostAdjuntoOrdenTrabajo(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonOut: JsonObject;
+        JsonToken: JsonToken;
+        Usuario: Record UsuariosGtask;
+        TimeSheetHeader: Record "Time Sheet Header";
+        UserTask: Record "User Task";
+        IdGtask: Text;
+        NoParte: Code[20];
+        Nombre: Text;
+        MimeType: Text;
+        TipoMedio: Text;
+        Contenido: Text;
+        ResultText: Text;
+        EsImagen: Boolean;
+    begin
+        if (JsonText = '') or not JsonIn.ReadFrom(JsonText) then
+            Error('JSON inválido o vacío');
+
+        if JsonIn.Get('idGtask', JsonToken) then
+            IdGtask := JsonToken.AsValue().AsText();
+        if JsonIn.Get('no_parte', JsonToken) then
+            NoParte := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoParte));
+        if (NoParte = '') and JsonIn.Get('no', JsonToken) then
+            NoParte := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoParte));
+        if JsonIn.Get('nombre', JsonToken) then
+            Nombre := JsonToken.AsValue().AsText();
+        if JsonIn.Get('mimeType', JsonToken) then
+            MimeType := LowerCase(JsonToken.AsValue().AsText());
+        if JsonIn.Get('tipoMedio', JsonToken) then
+            TipoMedio := LowerCase(JsonToken.AsValue().AsText());
+        if JsonIn.Get('contenido', JsonToken) then
+            Contenido := JsonToken.AsValue().AsText();
+
+        if (IdGtask = '') or (NoParte = '') then
+            Error('Faltan idGtask o número de parte.');
+        if not BuscarUsuarioGtaskOperario(IdGtask, Usuario) then
+            Error('No se ha encontrado el usuario GTask %1.', IdGtask);
+        if not TimeSheetHeader.Get(NoParte) then
+            Error('No existe el parte de trabajo %1.', NoParte);
+        if TimeSheetHeader.Estado <> TimeSheetHeader.Estado::Abierto then
+            Error('Solo se puede adjuntar en una orden abierta.');
+        if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
+            Error('La orden no tiene tarea vinculada.');
+        if UserTask."Assigned To" <> Usuario."Id Usuario" then
+            Error('Solo el técnico asignado puede adjuntar archivos.');
+        if LineasOrdenFinalizadas(NoParte) then
+            Error('La orden ya está finalizada.');
+        if not OrdenTrabajoEsFijacion(UserTask) then
+            Error('Solo las órdenes de fijación admiten fotos y adjuntos desde la web.');
+
+        if Nombre = '' then
+            Nombre := 'Adjunto_' + Format(CurrentDateTime, 0, 9);
+        Contenido := ExtraerPayloadBase64Imagen(Contenido);
+        if Contenido = '' then
+            Error('El adjunto está vacío.');
+
+        EsImagen := (TipoMedio = 'image') or (StrPos(MimeType, 'image/') = 1);
+        if EsImagen then
+            GuardarImagenFijacionOrdenTrabajo(UserTask, Contenido, Nombre)
+        else
+            GuardarAdjuntoBinarioParteTrabajo(NoParte, Contenido, Nombre);
+
+        Clear(JsonOut);
+        JsonOut.Add('success', true);
+        JsonOut.Add('ok', true);
+        JsonOut.Add('no_parte', NoParte);
+        JsonOut.Add('nombre', Nombre);
+        JsonOut.Add('mensaje', 'Archivo añadido a la orden de fijación.');
+        JsonOut.WriteTo(ResultText);
+        exit(ResultText);
+    end;
+
+    local procedure OrdenTrabajoEsFijacion(UserTask: Record "User Task"): Boolean
+    begin
+        exit(UserTask.OrdenFijacion <> 0);
+    end;
+
+    local procedure AgregarImagenesFijacionOrdenJson(NOrdenFijacion: Integer; var JsonLista: JsonArray)
+    var
+        Imagenes: Record "Imagenes Orden fijación";
+        JsonMedio: JsonObject;
+    begin
+        if NOrdenFijacion = 0 then
+            exit;
+        Imagenes.SetRange("Nº Orden", NOrdenFijacion);
+        Imagenes.SetRange("Es Incidencia", false);
+        if Imagenes.FindSet() then
+            repeat
+                Clear(JsonMedio);
+                JsonMedio.Add('tipo', 'image');
+                JsonMedio.Add('nombre', Imagenes.Nombre);
+                JsonMedio.Add('url', Imagenes.Url);
+                JsonLista.Add(JsonMedio.AsToken());
+            until Imagenes.Next() = 0;
+    end;
+
+    local procedure AgregarAdjuntosParteMediosJson(ParteTrabajoNo: Code[20]; var JsonLista: JsonArray)
+    var
+        JsonTemp: JsonArray;
+        JsonToken: JsonToken;
+        JsonAdj: JsonObject;
+        JsonMedio: JsonObject;
+        i: Integer;
+        Nombre: Text;
+        Extension: Text;
+        Contenido: Text;
+    begin
+        Clear(JsonTemp);
+        RecopilarAdjuntosParteTrabajo(ParteTrabajoNo, JsonTemp);
+        for i := 0 to JsonTemp.Count() - 1 do begin
+            JsonTemp.Get(i, JsonToken);
+            if not JsonToken.IsObject() then
+                continue;
+            JsonAdj := JsonToken.AsObject();
+            Clear(JsonMedio);
+            Nombre := '';
+            Extension := '';
+            Contenido := '';
+            if JsonAdj.Get('fileName', JsonToken) then
+                Nombre := JsonToken.AsValue().AsText();
+            if JsonAdj.Get('fileExtension', JsonToken) then
+                Extension := JsonToken.AsValue().AsText();
+            if JsonAdj.Get('document', JsonToken) then
+                Contenido := JsonToken.AsValue().AsText();
+            if (Nombre = '') and (Contenido = '') then
+                continue;
+            JsonMedio.Add('tipo', 'document');
+            JsonMedio.Add('nombre', Nombre);
+            if Extension <> '' then
+                JsonMedio.Add('extension', Extension);
+            if Contenido <> '' then
+                JsonMedio.Add('contenido', Contenido);
+            JsonLista.Add(JsonMedio.AsToken());
+        end;
+    end;
+
+    local procedure GuardarImagenFijacionOrdenTrabajo(var UserTask: Record "User Task"; Contenido: Text; Nombre: Text)
+    var
+        Imagenes: Record "Imagenes Orden fijación";
+        Control: Codeunit ControlProcesos;
+        IdImagen: Integer;
+        NumeroImagen: Integer;
+        Url: Text;
+    begin
+        if UserTask.OrdenFijacion = 0 then
+            Error('La orden no está vinculada a una orden de fijación.');
+        Url := Control.FormBase64ToUrl(Contenido, Nombre, IdImagen);
+        if (Url = '') or (IdImagen = 0) then
+            Error('No se pudo guardar la imagen.');
+        Imagenes.SetRange("Nº Orden", UserTask.OrdenFijacion);
+        Imagenes.SetRange("Es Incidencia", false);
+        if Imagenes.FindLast() then
+            NumeroImagen := Imagenes."Nº Imagen" + 1
+        else
+            NumeroImagen := 1;
+        Imagenes.Init();
+        Imagenes."Nº Orden" := UserTask.OrdenFijacion;
+        Imagenes."Nº Imagen" := NumeroImagen;
+        Imagenes."Es Incidencia" := false;
+        Imagenes.Nombre := CopyStr(Nombre, 1, MaxStrLen(Imagenes.Nombre));
+        Imagenes.Url := Url;
+        Imagenes.Id := IdImagen;
+        Imagenes.Insert(true);
+    end;
+
+    local procedure GuardarAdjuntoBinarioParteTrabajo(ParteTrabajoNo: Code[20]; Contenido: Text; NombreArchivo: Text)
+    var
+        Base64Convert: Codeunit "Base64 Convert";
+        TempBlob: Codeunit "Temp Blob";
+        OutS: OutStream;
+        InS: InStream;
+        TimeSheetHeader: Record "Time Sheet Header";
+        RecRef: RecordRef;
+        Doc: Record "Document Attachment";
+    begin
+        if not TimeSheetHeader.Get(ParteTrabajoNo) then
+            Error('No existe el parte de trabajo %1.', ParteTrabajoNo);
+        Clear(TempBlob);
+        TempBlob.CreateOutStream(OutS);
+        Base64Convert.FromBase64(Contenido, OutS);
+        TempBlob.CreateInStream(InS);
+        if InS.Length = 0 then
+            Error('El adjunto está vacío.');
+        RecRef.GetTable(TimeSheetHeader);
+        Doc.SaveAttachmentFromStream(InS, RecRef, NombreArchivo);
     end;
 
     local procedure LineasOrdenFinalizadas(NoParte: Code[20]): Boolean
