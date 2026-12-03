@@ -48,6 +48,36 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Table Checklist Tarea Usuario - Field Obligatorio - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Table 356178008 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Cola Tarea Solicitud</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Cola Tarea Solicitud - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 356178008 - Field 883711285 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Entry No.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Cola Tarea Solicitud - Field Entry No. - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 356178008 - Field 1101404073 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Fecha Referencia</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Cola Tarea Solicitud - Field Fecha Referencia - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 356178008 - Field 3166073658 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Motivo</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Cola Tarea Solicitud - Field Motivo - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 356178008 - Field 1285881734 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Nº Solicitud</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Cola Tarea Solicitud - Field Nº Solicitud - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 356178008 - Field 3008067408 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Procesada</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Cola Tarea Solicitud - Field Procesada - Property Caption</note>
+        </trans-unit>
         <trans-unit id="Table 3042810774 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>Incidencias</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -62,6 +92,11 @@
           <source>Descripción</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Field Descripción - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3042810774 - Field 3825123418 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Dosier origen</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Field Dosier Origen - Property Caption</note>
         </trans-unit>
         <trans-unit id="Table 3042810774 - Field 1116050679 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>Empresa</source>
@@ -1009,7 +1044,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">Page Detalle Log Parada - Control Start DateTime - Property Caption</note>
         </trans-unit>
         <trans-unit id="Page 2419199190 - Control 2883740582 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
-          <source>Incidencia, orden de trabajo o tarea.</source>
+          <source>Cambio de ficha, incidencia, orden de trabajo o tarea.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Detalle Log Parada - Control Tipo - Property ToolTip</note>
         </trans-unit>
@@ -1039,7 +1074,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">Page Detalle Log Parada - Control Usuario - Property Caption</note>
         </trans-unit>
         <trans-unit id="Page 2419199190 - Action 516790051 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
-          <source>Abre la tarea asociada.</source>
+          <source>Abre el cambio de ficha o la tarea asociada.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Detalle Log Parada - Action AbrirRegistro - Property ToolTip</note>
         </trans-unit>
@@ -1049,7 +1084,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">Page Detalle Log Parada - Action AbrirRegistro - Property Caption</note>
         </trans-unit>
         <trans-unit id="Page 2419199190 - Action 2026913255 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
-          <source>Vuelve a cargar las tareas de la parada.</source>
+          <source>Vuelve a cargar los cambios de ficha y las tareas de la parada.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Detalle Log Parada - Action Refresh - Property ToolTip</note>
         </trans-unit>
@@ -1772,6 +1807,11 @@
           <source>Comunicado por EMT</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Lista Incidencias Taller - Control Comunicado_por_EMT - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 2811520765 - Control 3825123418 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Dosier preventivo del que proviene esta incidencia correctiva.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Lista Incidencias Taller - Control Dosier Origen - Property ToolTip</note>
         </trans-unit>
         <trans-unit id="Page 2811520765 - Control 2950845476 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
           <source>Estado de la incidencia (Abierta, En progreso, Cerrada, etc.).</source>
@@ -2573,6 +2613,11 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Ordenes Trabajo - Control Parte Trabajo - Property ToolTip</note>
         </trans-unit>
+        <trans-unit id="Page 944501055 - Control 2806203953 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Plantilla EMT (100–950) con el catálogo de líneas del parte. Se rellena automáticamente en incidencias recibidas desde la app EMT.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Ordenes Trabajo - Control Plantilla - Property ToolTip</note>
+        </trans-unit>
         <trans-unit id="Page 944501055 - Control 821855542 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>Orden de trabajo</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -2618,6 +2663,16 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Ordenes Trabajo - Control Starting Date EMT - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Page 944501055 - Action 3270405961 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Copia las líneas del parte plantilla seleccionado (p. ej. 100–950) en este parte de trabajo.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Ordenes Trabajo - Action AplicarPlantillaEMT - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="Page 944501055 - Action 3270405961 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Aplicar plantilla</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Ordenes Trabajo - Action AplicarPlantillaEMT - Property Caption</note>
+        </trans-unit>
         <trans-unit id="Page 944501055 - Action 3219804520 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
           <source>Crea y registra la factura de venta desde las líneas del parte y marca la orden como facturada.</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -2657,6 +2712,31 @@
           <source>Estado TIP</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Panel Gerencia Paradas Bus - Control EstadoTipFiltro - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4176326594 - Control 2430144128 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Fecha de referencia para los objetivos. Malla usa el mes de esta fecha; EMT usa la semana, mes o año correspondiente según la periodicidad de cada objetivo.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Panel Gerencia Paradas Bus - Control FechaObjetivos - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="Page 4176326594 - Control 2430144128 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Fecha objetivos</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Panel Gerencia Paradas Bus - Control FechaObjetivos - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4176326594 - Control 975986023 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Malla compara las tareas planificadas del mes con las finalizadas. EMT compara el trabajo realizado con los objetivos configurados en cada parada.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Panel Gerencia Paradas Bus - Control OrigenObjetivos - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="Page 4176326594 - Control 975986023 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Objetivos</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Panel Gerencia Paradas Bus - Control OrigenObjetivos - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4176326594 - Control 975986023 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Malla,EMT</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page Panel Gerencia Paradas Bus - Control OrigenObjetivos - Property OptionCaption</note>
         </trans-unit>
         <trans-unit id="Page 4176326594 - Control 2994312897 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
           <source>Vacío = todas las zonas.</source>
@@ -3149,7 +3229,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension BusExtension - Action Crear Tareas Limpieza - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 4279944175 - Action 1816659574 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 1906069484">
-          <source>Tareas de la parada seleccionada. Las peticiones, incidencias y mantenimientos están en el histórico de movimientos.</source>
+          <source>Cambios de ficha y tareas de la parada seleccionada. Las peticiones, incidencias y mantenimientos están en el histórico de movimientos.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension BusExtension - Action DetalleLogParada - Property ToolTip</note>
         </trans-unit>
@@ -3209,12 +3289,12 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension BusExtension - Action PanelGerenciaParadasBus - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 4279944175 - Action 3845416969 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 1906069484">
-          <source>Crea órdenes de mantenimiento para emplazamientos Opis, Vallas y Otros con fecha de próximo mantenimiento vencida.</source>
+          <source>Crea tareas «Crear dosier» para emplazamientos/paradas con fecha de próximo mantenimiento vencida. No crea órdenes de trabajo ni incidencias. Omite elementos que ya tengan una tarea «Crear dosier» abierta.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension BusExtension - Action ProcesarMantenimientosVencidos - Property ToolTip</note>
         </trans-unit>
         <trans-unit id="PageExtension 4279944175 - Action 3845416969 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 1906069484">
-          <source>Crear órdenes mantenimiento vencidas</source>
+          <source>Crear tareas dosier vencidas (emplazamientos)</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension BusExtension - Action ProcesarMantenimientosVencidos - Property Caption</note>
         </trans-unit>
@@ -3292,6 +3372,16 @@
           <source>Sincronizar</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension CategoriasList - Action Sincronizar - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 2827749987 - Action 1228943266 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 414434712">
+          <source>Crea la tarea pendiente o actualiza sus datos, fecha y vínculo con el cliente.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension CommentSheetTask - Action ActualizarTareaRecordatorio - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 2827749987 - Action 1228943266 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 414434712">
+          <source>Crear/actualizar tarea recordatorio</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension CommentSheetTask - Action ActualizarTareaRecordatorio - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 2827749987 - Control 508876760 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 414434712">
           <source>Al indicar la fecha se crea una tarea de la categoría RECORDATORIO para ese día.</source>
@@ -3579,7 +3669,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension FichaParadaBusExtension - Action ConsultarPeticiones - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 721450737 - Action 1816659574 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2194365146">
-          <source>Tareas de esta parada. Abra cada línea para ver o subir documentación adjunta.</source>
+          <source>Cambios de ficha y tareas de esta parada. Abra cada línea para ver el origen o la documentación adjunta.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension FichaParadaBusExtension - Action DetalleLogParada - Property ToolTip</note>
         </trans-unit>
@@ -3628,6 +3718,16 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension FichaParadaBusExtension - Action NuevoMantenimiento - Property Caption</note>
         </trans-unit>
+        <trans-unit id="PageExtension 721450737 - Control 2950845476 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2194365146">
+          <source>Estado de la parada.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension FichaParadaBusExtension - Control Estado - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 721450737 - Control 2950845476 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2194365146">
+          <source>Estado</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension FichaParadaBusExtension - Control Estado - Property Caption</note>
+        </trans-unit>
         <trans-unit id="PageExtension 721450737 - Control 1748440303 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2194365146">
           <source>Lista de Actuaciones</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -3637,11 +3737,6 @@
           <source>Actuaciones</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension FichaParadaBusExtension - Control PartActuaciones - Property Caption</note>
-        </trans-unit>
-        <trans-unit id="PageExtension 721450737 - Change 4175767302 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2194365146">
-          <source>Detalle Log Parada</source>
-          <note from="Developer" annotates="general" priority="2"></note>
-          <note from="Xliff Generator" annotates="general" priority="3">PageExtension FichaParadaBusExtension - Change Fecha instalación - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 2683253905 - Action 864427735 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 4074072132">
           <source>Borrar Tarea</source>
@@ -3978,6 +4073,16 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension RecursoExt - Action NuevoMantenimiento - Property Caption</note>
         </trans-unit>
+        <trans-unit id="PageExtension 2156239730 - Action 934313797 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 1580859378">
+          <source>Crea tareas «Crear dosier» para recursos con fecha de próximo mantenimiento vencida. No crea órdenes de trabajo ni incidencias. Omite recursos que ya tengan una tarea «Crear dosier» abierta.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension RecursoExt - Action ProcesarMantenimientosVencidosRecursos - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 2156239730 - Action 934313797 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 1580859378">
+          <source>Crear tareas dosier vencidas (recursos)</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension RecursoExt - Action ProcesarMantenimientosVencidosRecursos - Property Caption</note>
+        </trans-unit>
         <trans-unit id="PageExtension 1795518997 - Action 3534974349 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 4265073908">
           <source>Asigna la misma zona de mantenimiento a todos los recursos seleccionados.</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -4047,6 +4152,16 @@
           <source>Nuevo mantenimiento</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Resource List GTask Ext - Action NuevoMantenimiento - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 1795518997 - Action 934313797 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 4265073908">
+          <source>Crea tareas «Crear dosier» para recursos con fecha de próximo mantenimiento vencida. No crea órdenes de trabajo ni incidencias. Omite recursos que ya tengan una tarea «Crear dosier» abierta.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Resource List GTask Ext - Action ProcesarMantenimientosVencidosRecursos - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 1795518997 - Action 934313797 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 4265073908">
+          <source>Crear tareas dosier vencidas (recursos)</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Resource List GTask Ext - Action ProcesarMantenimientosVencidosRecursos - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 1816710639 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 640059380">
           <source>Servicios</source>
@@ -4163,6 +4278,16 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control Supervisor - Property Caption</note>
         </trans-unit>
+        <trans-unit id="PageExtension 301352800 - Control 2036230820 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
+          <source>Fecha real de cierre de la tarea (campo estándar Completed DateTime de Business Central).</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control Fecha finalización - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 301352800 - Control 2036230820 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
+          <source>Fecha finalización</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control Fecha finalización - Property Caption</note>
+        </trans-unit>
         <trans-unit id="PageExtension 301352800 - Control 1126060501 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
           <source>Recurrencia y aviso</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -4188,10 +4313,25 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control Categoria - Property Caption</note>
         </trans-unit>
+        <trans-unit id="PageExtension 301352800 - Control 1515754817 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
+          <source>Código cliente</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control ClienteRecordatorio - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 301352800 - Control 1225128274 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
+          <source>Empresa</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control EmpresaRecordatorio - Property Caption</note>
+        </trans-unit>
         <trans-unit id="PageExtension 301352800 - Control 2818324089 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
           <source>Nº Proyecto</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control Job - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 301352800 - Control 4244386562 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
+          <source>Nombre cliente</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTask - Control NombreClienteRecordatorio - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 301352800 - Control 3851288392 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 9309876">
           <source>Checklist</source>
@@ -4277,6 +4417,16 @@
           <source>Crear Tareas Emplazamientos</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTaskList - Action Emplazamientos - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 2984827402 - Control 2036230820 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2346246418">
+          <source>Fecha real de cierre de la tarea (campo estándar Completed DateTime de Business Central).</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTaskList - Control Fecha finalización - Property ToolTip</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 2984827402 - Control 2036230820 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2346246418">
+          <source>Fecha finalización</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension UserTaskList - Control Fecha finalización - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 2984827402 - Control 870350816 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2346246418">
           <source>Responsable de la tarea</source>
@@ -4857,6 +5007,11 @@
           <source>Fecha Comunicado Cambio</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">TableExtension Tareasusuarios - Field Fecha Comunicado Cambio - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 2225073607 - Field 519660164 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 4070411936">
+          <source>Fecha Finalización</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension Tareasusuarios - Field Fecha Finalización - Property Caption</note>
         </trans-unit>
         <trans-unit id="TableExtension 2225073607 - Field 401673021 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 4070411936">
           <source>Día de aviso</source>

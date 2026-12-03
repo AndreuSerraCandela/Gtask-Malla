@@ -197,9 +197,9 @@
             kpi('Incidencias abiertas', s.incidencias || 0, 'abrir lista', (s.incidencias || 0) > 0 ? 'warning' : 'good', 'show-incidencias') +
             kpi('Ordenes trabajo', s.ordenes || 0, 'peticiones abiertas', (s.ordenes || 0) > 0 ? 'danger' : 'good', 'show-ordenes') +
             '</section>' +
-            '<section class="tip-card"><div class="tip-card-title">Objetivos del periodo</div>' +
+            '<section class="tip-card"><div class="tip-card-title">Objetivos ' + escapeHtml(data.objetivoOrigen || '') + ' del periodo</div>' +
             '<div class="tip-subtitle" style="margin:0 0 12px">' + escapeHtml(data.objetivoPeriodo || '') +
-            '. Tareas finalizadas con fecha de inicio en la semana o el mes, según el periodo de cada parada.</div>' +
+            '. ' + escapeHtml(data.objetivoDescripcion || '') + '</div>' +
             objetivoCards(data.objetivos) +
             '</section>' +
             '<section class="tip-main-grid tip-main-grid--3">' +

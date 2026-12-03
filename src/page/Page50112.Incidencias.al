@@ -484,6 +484,11 @@ page 50117 "Lista Incidencias Taller"
                 }
 
                 field("Descripción"; Rec."Descripción") { ApplicationArea = All; }
+                field("Dosier Origen"; Rec."Dosier Origen")
+                {
+                    ApplicationArea = All;
+                    ToolTip = 'Dosier preventivo del que proviene esta incidencia correctiva.';
+                }
                 field(Recurso; Rec.Recurso) { ApplicationArea = All; }
                 field("Nombre Recurso"; Rec.NombreElemento()) { ApplicationArea = All; }
                 //direccion

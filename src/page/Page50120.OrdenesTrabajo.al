@@ -44,7 +44,12 @@ page 50120 "Ordenes Trabajo"
                 {
                     ApplicationArea = All;
                 }
-
+                field(Plantilla; Rec.Plantilla)
+                {
+                    ApplicationArea = All;
+                    Visible = EsEMT;
+                    ToolTip = 'Plantilla EMT (100–950) con el catálogo de líneas del parte. Se rellena automáticamente en incidencias recibidas desde la app EMT.';
+                }
 
             }
             group(Orden)
@@ -197,12 +202,26 @@ page 50120 "Ordenes Trabajo"
                     FacturarOrdenEMT();
                 end;
             }
+            action(AplicarPlantillaEMT)
+            {
+                ApplicationArea = All;
+                Caption = 'Aplicar plantilla';
+                Image = Copy;
+                ToolTip = 'Copia las líneas del parte plantilla seleccionado (p. ej. 100–950) en este parte de trabajo.';
+                Visible = EsEMT;
+
+                trigger OnAction()
+                begin
+                    AplicarPlantillaEMTEnOrden();
+                end;
+            }
         }
         area(Promoted)
         {
             actionref(ImprimirOrden_Promoted; ImprimirOrden)
             {
             }
+            actionref(AplicarPlantillaEMT_Promoted; AplicarPlantillaEMT) { }
             actionref(Facturar_Promoted; Facturar) { }
         }
     }
@@ -260,6 +279,26 @@ page 50120 "Ordenes Trabajo"
         Estado := TimeSheetHeader.Estado;
         EsEMT := OrdenExiste and (TimeSheetHeader.Tipo = TimeSheetHeader.Tipo::EMT);
         OrdenNormalVisible := OrdenExiste and (not EsEMT);
+    end;
+
+    local procedure AplicarPlantillaEMTEnOrden()
+    var
+        GTaskMgt: Codeunit GTask;
+        LineDst: Record "Time Sheet Line";
+        Reemplazar: Boolean;
+    begin
+        Rec.TestField("Parte Trabajo");
+        if Rec.Plantilla = '' then
+            Error('Indique la plantilla EMT en el campo Plantilla (100, 200, … 950).');
+        LineDst.SetRange("Time Sheet No.", Rec."Parte Trabajo");
+        Reemplazar := false;
+        if not LineDst.IsEmpty() then
+            Reemplazar := Confirm('El parte %1 ya tiene líneas. ¿Sustituirlas por las de la plantilla %2?', false, Rec."Parte Trabajo", Rec.Plantilla);
+        if (not Reemplazar) and (not LineDst.IsEmpty()) then
+            exit;
+        GTaskMgt.CopiarLineasPlantillaParte(Rec."Parte Trabajo", Rec.Plantilla, Reemplazar);
+        CurrPage.Lines.Page.Update(false);
+        Message('Plantilla %1 aplicada en el parte %2.', Rec.Plantilla, Rec."Parte Trabajo");
     end;
 
     local procedure FacturarOrdenEMT()

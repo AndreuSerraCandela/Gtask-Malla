@@ -8,12 +8,13 @@ pageextension 92157 "UserTaskList" extends "User Task List"
         }
         addafter("Due DateTime")
         {
-
-            //fecha comunicado cambio
-            field("Fecha Finalización"; Rec."Fecha Comunicado Cambio")
+            field("Fecha finalización"; Rec."Completed DateTime")
             {
                 ApplicationArea = All;
+                Caption = 'Fecha finalización';
+                Editable = false;
                 StyleExpr = EstadoStyle;
+                ToolTip = 'Fecha real de cierre de la tarea (campo estándar Completed DateTime de Business Central).';
             }
         }
         addafter("Title")
@@ -572,7 +573,5 @@ pageextension 92157 "UserTaskList" extends "User Task List"
         else
             exit('');
     end;
-
-
 
 }

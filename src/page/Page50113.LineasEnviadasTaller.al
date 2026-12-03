@@ -619,7 +619,8 @@ page 50113 "Lineas Enviadas Taller"
                             Rec.Insert();
                     end else
                         if PurchaseLine."Fecha Recepción" <> 0DT then begin
-                            if DT2Date(PurchaseLine."Fecha Recepción") >= Today then
+                            if (DT2Date(PurchaseLine."Fecha Recepción") >= Today) or
+                               (PurchaseLine."Cantidad Recibida" < PurchaseLine.Quantity) then
                                 Rec.Insert();
                         end else
                             Rec.Insert();

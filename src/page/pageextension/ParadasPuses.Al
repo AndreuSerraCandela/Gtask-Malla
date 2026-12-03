@@ -108,7 +108,7 @@ pageextension 92169 BusExtension extends "Paradas Bus"
                 ApplicationArea = All;
                 Caption = 'Detalle log parada';
                 Image = History;
-                ToolTip = 'Tareas de la parada seleccionada. Las peticiones, incidencias y mantenimientos están en el histórico de movimientos.';
+                ToolTip = 'Cambios de ficha y tareas de la parada seleccionada. Las peticiones, incidencias y mantenimientos están en el histórico de movimientos.';
 
                 trigger OnAction()
                 var
@@ -425,6 +425,7 @@ pageextension 92169 BusExtension extends "Paradas Bus"
 
                     // Buscar emplazamientos en esta zona de limpieza que tengan recursos OPI
                     Emplazamientos.SetRange("Zona Limpieza", ZonaSeleccionada);
+                    Emplazamientos.SetFilter(Estado, '<>%1', Emplazamientos.Estado::Baja);
                     //Emplazamientos.SetFilter(Operario, '<>%1', 0);
                     if Emplazamientos.FindSet() then begin
                         repeat
@@ -517,6 +518,7 @@ pageextension 92169 BusExtension extends "Paradas Bus"
 
                     // Buscar emplazamientos en esta zona de revisión que tengan recursos OPI
                     Emplazamientos.SetRange("Zona Revisión", ZonaSeleccionada);
+                    Emplazamientos.SetFilter(Estado, '<>%1', Emplazamientos.Estado::Baja);
                     //Emplazamientos.SetFilter(Operario, '<>%1', 0);
                     if Emplazamientos.FindSet() then begin
                         repeat
@@ -552,19 +554,19 @@ pageextension 92169 BusExtension extends "Paradas Bus"
             action(ProcesarMantenimientosVencidos)
             {
                 ApplicationArea = All;
-                Caption = 'Crear órdenes mantenimiento vencidas';
+                Caption = 'Crear tareas dosier vencidas (emplazamientos)';
                 Image = CreateDocument;
-                ToolTip = 'Crea órdenes de mantenimiento para emplazamientos Opis, Vallas y Otros con fecha de próximo mantenimiento vencida.';
+                ToolTip = 'Crea tareas «Crear dosier» para emplazamientos/paradas con fecha de próximo mantenimiento vencida. No crea órdenes de trabajo ni incidencias. Omite elementos que ya tengan una tarea «Crear dosier» abierta.';
 
                 trigger OnAction()
                 var
                     Gtask: Codeunit Gtask;
                     N: Integer;
                 begin
-                    if not Confirm('¿Crear órdenes de mantenimiento para todos los emplazamientos con mantenimiento vencido?', false) then
+                    if not Confirm('¿Crear tareas «Crear dosier» para emplazamientos con mantenimiento vencido?', false) then
                         exit;
-                    N := Gtask.ProcesarMantenimientosVencidos();
-                    Message('Se han creado %1 órdenes de mantenimiento.', N);
+                    N := Gtask.ProcesarMantenimientosVencidosEmplazamientos();
+                    Message('Se han creado %1 tareas «Crear dosier» para emplazamientos.', N);
                 end;
             }
             action(AsignarZonaMantenimiento)

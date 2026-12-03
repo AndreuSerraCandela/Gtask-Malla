@@ -313,6 +313,15 @@ tableextension 92103 Tareasusuarios extends "User Task"
             DataClassification = CustomerContent;
             OptionMembers = " ",Semana,Mes,Año;
         }
+        field(50043; "Fecha Finalización"; DateTime)
+        {
+            Caption = 'Fecha Finalización';
+            DataClassification = CustomerContent;
+            Editable = false;
+            ObsoleteState = Pending;
+            ObsoleteReason = 'Use el campo estándar Completed DateTime de User Task.';
+            ObsoleteTag = '26.0';
+        }
     }
     trigger OnAfterDelete()
     var

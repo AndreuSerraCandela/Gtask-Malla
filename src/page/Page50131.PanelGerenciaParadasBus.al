@@ -48,6 +48,31 @@ page 50131 "Panel Gerencia Paradas Bus"
                         CalculateDashboard();
                     end;
                 }
+                field(OrigenObjetivos; OrigenObjetivosFiltro)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Objetivos';
+                    OptionCaption = 'Malla,EMT';
+                    ToolTip = 'Malla compara las tareas planificadas del mes con las finalizadas. EMT compara el trabajo realizado con los objetivos configurados en cada parada.';
+
+                    trigger OnValidate()
+                    begin
+                        CalculateDashboard();
+                    end;
+                }
+                field(FechaObjetivos; FechaObjetivosFiltro)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Fecha objetivos';
+                    ToolTip = 'Fecha de referencia para los objetivos. Malla usa el mes de esta fecha; EMT usa la semana, mes o año correspondiente según la periodicidad de cada objetivo.';
+
+                    trigger OnValidate()
+                    begin
+                        if FechaObjetivosFiltro = 0D then
+                            FechaObjetivosFiltro := WorkDate();
+                        CalculateDashboard();
+                    end;
+                }
             }
 
             usercontrol(Dashboard; "Paradas Bus Dashboard AddIn")
@@ -178,6 +203,8 @@ page 50131 "Panel Gerencia Paradas Bus"
 
     trigger OnOpenPage()
     begin
+        OrigenObjetivosFiltro := OrigenObjetivosFiltro::EMT;
+        FechaObjetivosFiltro := WorkDate();
         CalculateDashboard();
     end;
 
@@ -204,6 +231,8 @@ page 50131 "Panel Gerencia Paradas Bus"
         Clear(MantVencido);
         Clear(OrdenesTrabajoAprobadas);
         Clear(OrdenesTrabajoPendientes);
+        Clear(TopTipoLabel);
+        Clear(TopTipoValue);
         ConstruirFiltroParadas();
         BuildPeriodText();
 
@@ -270,6 +299,8 @@ page 50131 "Panel Gerencia Paradas Bus"
         end;
         if FiltroEstadoTip <> '' then
             PeriodText += ' · TIP: ' + FiltroEstadoTip;
+        PeriodText += ' · Objetivos: ' + Format(OrigenObjetivosFiltro);
+        PeriodText += ' · Fecha: ' + Format(FechaObjetivosFiltro);
     end;
 
     local procedure ConstruirFiltroParadas()
@@ -505,12 +536,25 @@ page 50131 "Panel Gerencia Paradas Bus"
         Root.Add('topTipos', TopTipos);
         Root.Add('objetivos', BuildObjetivosArray());
         Root.Add('objetivoPeriodo', ObjetivoPeriodoText);
+        Root.Add('objetivoOrigen', Format(OrigenObjetivosFiltro));
+        if OrigenObjetivosFiltro = OrigenObjetivosFiltro::Malla then
+            Root.Add('objetivoDescripcion', 'Tareas planificadas frente a finalizadas en el mes seleccionado.')
+        else
+            Root.Add('objetivoDescripcion', 'Trabajo realizado en el periodo seleccionado frente a los objetivos configurados en la ficha de cada parada.');
         Root.Add('period', PeriodText);
 
         Root.WriteTo(DashboardPayload);
     end;
 
     local procedure ContarObjetivosVsRealizadas()
+    begin
+        if OrigenObjetivosFiltro = OrigenObjetivosFiltro::Malla then
+            ContarObjetivosMalla()
+        else
+            ContarObjetivosEMT();
+    end;
+
+    local procedure ContarObjetivosEMT()
     var
         Emplaz: Record Emplazamientos;
         Hechas: Dictionary of [Text, Integer];
@@ -518,6 +562,9 @@ page 50131 "Panel Gerencia Paradas Bus"
         FinSemana: Date;
         InicioMes: Date;
         FinMes: Date;
+        InicioAño: Date;
+        FinAño: Date;
+        FechaReferencia: Date;
         Tipo: Integer;
         Veces: Integer;
         Periodo: Integer;
@@ -527,12 +574,17 @@ page 50131 "Panel Gerencia Paradas Bus"
         Clear(ObjMeta);
         Clear(ObjParadas);
         Clear(ObjCumplen);
-        InicioSemana := WorkDate() - (Date2DWY(WorkDate(), 3) - 1);
+        FechaReferencia := FechaObjetivosFiltro;
+        if FechaReferencia = 0D then
+            FechaReferencia := WorkDate();
+        InicioSemana := FechaReferencia - (Date2DWY(FechaReferencia, 3) - 1);
         FinSemana := InicioSemana + 6;
-        InicioMes := CalcDate('<-CM>', WorkDate());
-        FinMes := CalcDate('<CM>', WorkDate());
-        ObjetivoPeriodoText := StrSubstNo('Semana %1–%2 · Mes %3–%4', InicioSemana, FinSemana, InicioMes, FinMes);
-        CargarTareasFinalizadas(Hechas, InicioSemana, FinSemana, InicioMes, FinMes);
+        InicioMes := CalcDate('<-CM>', FechaReferencia);
+        FinMes := CalcDate('<CM>', FechaReferencia);
+        InicioAño := DMY2Date(1, 1, Date2DMY(FechaReferencia, 3));
+        FinAño := DMY2Date(31, 12, Date2DMY(FechaReferencia, 3));
+        ObjetivoPeriodoText := StrSubstNo('EMT · Semana %1–%2 · Mes %3–%4 · Año %5', InicioSemana, FinSemana, InicioMes, FinMes, Date2DMY(FechaReferencia, 3));
+        CargarTareasFinalizadas(Hechas, InicioSemana, FinSemana, InicioMes, FinMes, InicioAño, FinAño);
 
         FiltroParadasTmp.Reset();
         if FiltroParadasTmp.FindSet() then
@@ -540,8 +592,10 @@ page 50131 "Panel Gerencia Paradas Bus"
                 if Emplaz.Get(Emplaz."Tipo Emplazamiento"::Opis, FiltroParadasTmp.Name) then
                     for Tipo := 1 to 5 do begin
                         LeerObjetivoParada(Emplaz, Tipo, Veces, Periodo);
-                        if (Veces > 0) and (Periodo in [1, 2]) then begin
+                        if (Veces > 0) and (Periodo in [1, 2, 3]) then begin
                             Realizadas := HechasDe(Hechas, Emplaz."Nº Emplazamiento", Tipo, Periodo);
+                            if Realizadas > Veces then
+                                Realizadas := Veces;
                             ObjParadas[Tipo] += 1;
                             ObjMeta[Tipo] += Veces;
                             ObjHechas[Tipo] += Realizadas;
@@ -552,27 +606,103 @@ page 50131 "Panel Gerencia Paradas Bus"
             until FiltroParadasTmp.Next() = 0;
     end;
 
-    local procedure CargarTareasFinalizadas(var Hechas: Dictionary of [Text, Integer]; InicioSemana: Date; FinSemana: Date; InicioMes: Date; FinMes: Date)
+    local procedure ContarObjetivosMalla()
+    var
+        UserTask: Record "User Task";
+        Planificadas: Dictionary of [Text, Integer];
+        Hechas: Dictionary of [Text, Integer];
+        UltimoIdOcurrencia: Dictionary of [Text, Integer];
+        OcurrenciaFinalizada: Dictionary of [Text, Boolean];
+        NEmplaz: Code[20];
+        ClaveParadaTipo: Text;
+        ClaveOcurrencia: Text;
+        InicioMes: Date;
+        FinMes: Date;
+        FechaReferencia: Date;
+        Tipo: Integer;
+        PlanParada: Integer;
+        HechasParada: Integer;
+        EsFinalizada: Boolean;
+        IdAnterior: Integer;
+        FinalizadaAnterior: Boolean;
+    begin
+        Clear(ObjHechas);
+        Clear(ObjMeta);
+        Clear(ObjParadas);
+        Clear(ObjCumplen);
+        FechaReferencia := FechaObjetivosFiltro;
+        if FechaReferencia = 0D then
+            FechaReferencia := WorkDate();
+        InicioMes := CalcDate('<-CM>', FechaReferencia);
+        FinMes := CalcDate('<CM>', FechaReferencia);
+        ObjetivoPeriodoText := StrSubstNo('Malla · Mes %1–%2', InicioMes, FinMes);
+
+        UserTask.SetRange("Object ID", Page::"Ficha Parada Bus");
+        UserTask.SetRange("Start DateTime", CreateDateTime(InicioMes, 0T), CreateDateTime(FinMes, 235959T));
+        if UserTask.FindSet() then
+            repeat
+                if UserTask.Estado = UserTask.Estado::Cancelado then
+                    continue;
+                NEmplaz := ObtenerEmplazamientoDeTarea(UserTask);
+                if (NEmplaz = '') or (not EstaParadaEnFiltro(NEmplaz)) then
+                    continue;
+                Tipo := TipoObjetivoDeTarea(UserTask);
+                if Tipo = 0 then
+                    continue;
+
+                ClaveParadaTipo := ClaveObjetivo(NEmplaz, Tipo);
+                ClaveOcurrencia := ClaveParadaTipo + '|' + Format(DT2Date(UserTask."Start DateTime"), 0, 9);
+                EsFinalizada := UserTask.Estado = UserTask.Estado::Finalizado;
+
+                if not UltimoIdOcurrencia.ContainsKey(ClaveOcurrencia) then begin
+                    UltimoIdOcurrencia.Add(ClaveOcurrencia, UserTask.ID);
+                    OcurrenciaFinalizada.Add(ClaveOcurrencia, EsFinalizada);
+                    IncrementarDiccionario(Planificadas, ClaveParadaTipo, 1);
+                    if EsFinalizada then
+                        IncrementarDiccionario(Hechas, ClaveParadaTipo, 1);
+                end else begin
+                    IdAnterior := UltimoIdOcurrencia.Get(ClaveOcurrencia);
+                    if UserTask.ID > IdAnterior then begin
+                        FinalizadaAnterior := OcurrenciaFinalizada.Get(ClaveOcurrencia);
+                        if FinalizadaAnterior and (not EsFinalizada) then
+                            IncrementarDiccionario(Hechas, ClaveParadaTipo, -1)
+                        else
+                            if (not FinalizadaAnterior) and EsFinalizada then
+                                IncrementarDiccionario(Hechas, ClaveParadaTipo, 1);
+                        UltimoIdOcurrencia.Set(ClaveOcurrencia, UserTask.ID);
+                        OcurrenciaFinalizada.Set(ClaveOcurrencia, EsFinalizada);
+                    end;
+                end;
+            until UserTask.Next() = 0;
+
+        FiltroParadasTmp.Reset();
+        if FiltroParadasTmp.FindSet() then
+            repeat
+                for Tipo := 1 to 5 do begin
+                    ClaveParadaTipo := ClaveObjetivo(FiltroParadasTmp.Name, Tipo);
+                    PlanParada := ValorDiccionario(Planificadas, ClaveParadaTipo);
+                    if PlanParada > 0 then begin
+                        HechasParada := ValorDiccionario(Hechas, ClaveParadaTipo);
+                        ObjParadas[Tipo] += 1;
+                        ObjMeta[Tipo] += PlanParada;
+                        ObjHechas[Tipo] += HechasParada;
+                        if HechasParada >= PlanParada then
+                            ObjCumplen[Tipo] += 1;
+                    end;
+                end;
+            until FiltroParadasTmp.Next() = 0;
+    end;
+
+    local procedure CargarTareasFinalizadas(var Hechas: Dictionary of [Text, Integer]; InicioSemana: Date; FinSemana: Date; InicioMes: Date; FinMes: Date; InicioAño: Date; FinAño: Date)
     var
         UserTask: Record "User Task";
         NEmplaz: Code[20];
         Fecha: Date;
         Tipo: Integer;
-        Desde: Date;
-        Hasta: Date;
     begin
-        if InicioSemana < InicioMes then
-            Desde := InicioSemana
-        else
-            Desde := InicioMes;
-        if FinSemana > FinMes then
-            Hasta := FinSemana
-        else
-            Hasta := FinMes;
-
         UserTask.SetRange("Object ID", Page::"Ficha Parada Bus");
         UserTask.SetRange(Estado, UserTask.Estado::Finalizado);
-        UserTask.SetRange("Start DateTime", CreateDateTime(Desde, 0T), CreateDateTime(Hasta, 235959T));
+        UserTask.SetRange("Start DateTime", CreateDateTime(InicioAño, 0T), CreateDateTime(FinAño, 235959T));
         if UserTask.FindSet() then
             repeat
                 NEmplaz := ObtenerEmplazamientoDeTarea(UserTask);
@@ -586,7 +716,29 @@ page 50131 "Panel Gerencia Paradas Bus"
                     SumarHecha(Hechas, NEmplaz, Tipo, 1);
                 if (Fecha >= InicioMes) and (Fecha <= FinMes) then
                     SumarHecha(Hechas, NEmplaz, Tipo, 2);
+                if (Fecha >= InicioAño) and (Fecha <= FinAño) then
+                    SumarHecha(Hechas, NEmplaz, Tipo, 3);
             until UserTask.Next() = 0;
+    end;
+
+    local procedure ClaveObjetivo(NEmplaz: Code[20]; Tipo: Integer): Text
+    begin
+        exit(NEmplaz + '|' + Format(Tipo));
+    end;
+
+    local procedure IncrementarDiccionario(var Valores: Dictionary of [Text, Integer]; Clave: Text; Incremento: Integer)
+    begin
+        if Valores.ContainsKey(Clave) then
+            Valores.Set(Clave, Valores.Get(Clave) + Incremento)
+        else
+            Valores.Add(Clave, Incremento);
+    end;
+
+    local procedure ValorDiccionario(var Valores: Dictionary of [Text, Integer]; Clave: Text): Integer
+    begin
+        if Valores.ContainsKey(Clave) then
+            exit(Valores.Get(Clave));
+        exit(0);
     end;
 
     local procedure TipoObjetivoDeTarea(UserTask: Record "User Task"): Integer
@@ -855,6 +1007,8 @@ page 50131 "Panel Gerencia Paradas Bus"
         FiltroZonaLimpieza: Integer;
         FiltroZonaRevision: Integer;
         FiltroEstadoTip: Text[80];
+        OrigenObjetivosFiltro: Option Malla,EMT;
+        FechaObjetivosFiltro: Date;
         TotalParadas: Integer;
         ParadasPalos: Integer;
         ParadasMarquesinas: Integer;
@@ -878,7 +1032,7 @@ page 50131 "Panel Gerencia Paradas Bus"
         ObjetivoPeriodoText: Text[120];
         TopTipoLabel: array[8] of Text[50];
         TopTipoValue: array[8] of Integer;
-        PeriodText: Text[120];
+        PeriodText: Text[250];
         DashboardPayload: Text;
         DashboardReady: Boolean;
         FiltroParadasTmp: Record "Name/Value Buffer" temporary;

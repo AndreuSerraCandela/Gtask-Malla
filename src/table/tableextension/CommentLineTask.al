@@ -20,23 +20,34 @@ tableextension 80005 "CommentLineTask" extends "Comment Line"
         }
     }
 
-    local procedure CrearOActualizarRecordatorio()
+    procedure CrearOActualizarRecordatorio()
     var
         UserTask: Record "User Task";
         Miembros: Record "User Task Group Member";
+        GrupoTareas: Record "User Task Group";
         Customer: Record Customer;
+        User: Record User;
         Gtask: Codeunit GTask;
+        ProcesosGTask: Codeunit Procesos_GTask;
         Categoria: Code[20];
         Responsable: Guid;
         Supervisor: Guid;
         Departamento: Text[20];
-        Titulo: Text;
+        EmailResponsable: Text;
+        EmailSupervisor: Text;
+        ListaCorreos: Text;
 
     begin
         if Rec."Fecha Cobro/Proxima Gestión" = 0D then
             exit;
 
+        if not EsAnotacionCliente() then
+            exit;
+        if not Customer.Get(Rec."No.") then
+            Error('No se ha encontrado el cliente %1 en la empresa %2.', Rec."No.", CompanyName);
+
         if (Rec."Id Tarea Recordatorio" <> 0) and UserTask.Get(Rec."Id Tarea Recordatorio") then begin
+            AplicarDatosCliente(UserTask, Customer);
             UserTask."Start DateTime" := CreateDateTime(Rec."Fecha Cobro/Proxima Gestión", 080000T);
             UserTask."Due DateTime" := CreateDateTime(Rec."Fecha Cobro/Proxima Gestión", 130000T);
             UserTask.Modify(true);
@@ -46,55 +57,81 @@ tableextension 80005 "CommentLineTask" extends "Comment Line"
         end;
 
         Categoria := 'RECORDATORIO';
+        if not GrupoTareas.Get(Categoria) then begin
+            GrupoTareas.Init();
+            GrupoTareas.Code := Categoria;
+            GrupoTareas.Description := Categoria;
+            GrupoTareas.Insert(true);
+        end;
+
         Miembros.SetRange("User Task Group Code", Categoria);
         Miembros.SetRange(Responsable, true);
+        if not Miembros.FindFirst() then begin
+            Miembros.ChangeCompany('Malla Publicidad');
+            Miembros.SetRange("User Task Group Code", Categoria);
+            Miembros.SetRange(Responsable, true);
+        end;
         if not Miembros.FindFirst() then
             Error('Indique el responsable en la categoría %1.', Categoria);
-        Responsable := Miembros."User Security ID";
         Departamento := CopyStr(Miembros.Departamento, 1, MaxStrLen(Departamento));
-        Miembros.SetRange(Responsable);
-        Miembros.SetRange(Supervisor, true);
-        if not Miembros.FindFirst() then
-            Error('Indique el supervisor en la categoría %1.', Categoria);
-        Supervisor := Miembros."User Security ID";
         if Departamento = '' then
-            Departamento := CopyStr(Miembros.Departamento, 1, MaxStrLen(Departamento));
-        if Departamento = '' then
-            Error('Indique el departamento en el responsable o el supervisor de la categoría %1.', Categoria);
-        if IsNullGuid(Responsable) or IsNullGuid(Supervisor) then
-            Error('El responsable y el supervisor de la categoría %1 deben ser usuarios de Gtask.', Categoria);
+            Error('Indique el departamento en el responsable de la categoría %1.', Categoria);
 
-        Titulo := Rec.Comment;
-        if (Rec."Table Name" = Rec."Table Name"::Customer) and Customer.Get(Rec."No.") then
-            Titulo := Customer.Name + ' ' + Rec.Comment;
-        Titulo := CopyStr('Recordatorio ' + Titulo, 1, MaxStrLen(UserTask.Title));
-
-        Gtask.CrearCategorias(CompanyName);
-        Commit();
         UserTask.Init();
-        UserTask.Validate(Title, Titulo);
-        UserTask.SetDescription(Rec.Comment);
-        UserTask."Created By" := UserSecurityId();
-        UserTask."Assigned To" := Responsable;
-        UserTask.Supervisor := Supervisor;
-        UserTask.Departamento := Departamento;
-        UserTask.Servicio := Departamento;
-        UserTask."User Task Group Assigned To" := Categoria;
-        UserTask."Categoría" := Categoria;
+        User.Get(UserSecurityId());
+        ProcesosGTask.DevuelveSupervisoryResponsable(
+            Responsable, Supervisor, Departamento, Departamento, Categoria,
+            EmailResponsable, EmailSupervisor, User, UserTask, ListaCorreos);
+        AplicarDatosCliente(UserTask, Customer);
         UserTask.Estado := UserTask.Estado::Pendiente;
         UserTask.Validate("Created DateTime", CurrentDateTime);
         UserTask."Start DateTime" := CreateDateTime(Rec."Fecha Cobro/Proxima Gestión", 080000T);
         UserTask."Due DateTime" := CreateDateTime(Rec."Fecha Cobro/Proxima Gestión", 130000T);
         UserTask.Validate(Priority, UserTask.Priority::Normal);
-        UserTask."Object Type" := UserTask."Object Type"::Page;
-        if (Rec."Table Name" = Rec."Table Name"::Customer) and Customer.Get(Rec."No.") then begin
-            UserTask."Object ID" := Page::"Customer Card";
-            UserTask.Id_record := Customer.RecordId;
-        end;
         UserTask.Insert(true);
         UserTask."No." := Format(UserTask.ID);
         UserTask.Modify(true);
         Rec."Id Tarea Recordatorio" := UserTask.ID;
         Gtask.CrearTareaTecnico('', UserTask, UserTask.Departamento, UserTask.Servicio, false);
+    end;
+
+    procedure RepararVinculoRecordatorio()
+    var
+        UserTask: Record "User Task";
+        Customer: Record Customer;
+    begin
+        if not EsAnotacionCliente() then
+            exit;
+        if (Rec."Id Tarea Recordatorio" = 0) or
+           not UserTask.Get(Rec."Id Tarea Recordatorio")
+        then
+            exit;
+        if not Customer.Get(Rec."No.") then
+            Error('No se ha encontrado el cliente %1 en la empresa %2.', Rec."No.", CompanyName);
+
+        AplicarDatosCliente(UserTask, Customer);
+        UserTask.Modify(true);
+    end;
+
+    local procedure AplicarDatosCliente(var UserTask: Record "User Task"; Customer: Record Customer)
+    var
+        Contexto: Text;
+    begin
+        Contexto := CompanyName + ' · ' + Customer."No." + ' · ' + Customer.Name;
+        UserTask.Validate(
+            Title,
+            CopyStr('Recordatorio ' + Contexto + ' · ' + Rec.Comment, 1, MaxStrLen(UserTask.Title)));
+        UserTask.SetDescription(Contexto + ' · ' + Rec.Comment);
+        UserTask.EmpresaTarea := CopyStr(CompanyName, 1, MaxStrLen(UserTask.EmpresaTarea));
+        UserTask."Object Type" := UserTask."Object Type"::Page;
+        UserTask."Object ID" := Page::"Customer Card";
+        UserTask.Id_record := Customer.RecordId;
+    end;
+
+    local procedure EsAnotacionCliente(): Boolean
+    begin
+        exit(
+            (Rec."Table Name" = Rec."Table Name"::Customer) or
+            ((Rec."Table Name" = Rec."Table Name"::Anotaciones) and not Rec.Proveedor));
     end;
 }

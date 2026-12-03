@@ -2,7 +2,7 @@
   "id": "366ac4b9-199a-4725-a5f2-9bead2fe08b5",
   "name": "Task Malla",
   "publisher": "Andreu By Malla",
-  "version": "1.0.6.48",
+  "version": "1.0.6.81",
   "target": "OnPrem",
   "brief": "",
   "description": "",
@@ -34,7 +34,7 @@
       "id": "43635513-cb1d-447c-bc2b-a8495e96a0b7",
       "name": "Funciones",
       "publisher": "Grupo Malla by Andreu",
-      "version": "1.0.3.4"
+      "version": "1.0.5.54"
     }
   ],
   "screenshots": [],

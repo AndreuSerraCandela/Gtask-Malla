@@ -82,6 +82,8 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     Responsable: Guid;
                     Supervisor: Guid;
                     ListaCorreos: Text;
+                    DepartamentoTarea: Text;
+                    ServicioTarea: Text;
                     Id: Integer;
                     UserTaskNew: Record "User Task";
                     Observaciones: Text;
@@ -194,7 +196,10 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                         end;
                     end;
                     User.Get(UserSecurityId());
-                    Procesos_Gtask.DevuelveSupervisoryResponsable(Responsable, Supervisor, 'TALLER', 'TALLER', TipoIncidencia.Code, EmailResponsable, EmailSupervisor, User, UserTask, ListaCorreos);
+                    DepartamentoTarea := 'TALLER';
+                    ServicioTarea := 'TALLER';
+                    Procesos_Gtask.DepartamentosPorCategoria(TipoIncidencia.Code, DepartamentoTarea, ServicioTarea);
+                    Procesos_Gtask.DevuelveSupervisoryResponsable(Responsable, Supervisor, DepartamentoTarea, ServicioTarea, TipoIncidencia.Code, EmailResponsable, EmailSupervisor, User, UserTask, ListaCorreos);
                     UserSetups.Reset();
                     //UserTask.Validate("User Task Group Assigned To", 'FIJACION');
                     UserTask.Validate(Priority, Usertask.Priority::High);
@@ -213,8 +218,8 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     // If not IsNullGuid(UserTask.Supervisor) then
                     //     UserTask."Created By" := Usertask.Supervisor;
                     Usertask.OrdenFijacion := Rec."Nº Orden";
-                    Usertask.Departamento := 'TALLER';
-                    Usertask.Servicio := 'TALLER';
+                    Usertask.Departamento := CopyStr(DepartamentoTarea, 1, MaxStrLen(Usertask.Departamento));
+                    Usertask.Servicio := CopyStr(ServicioTarea, 1, MaxStrLen(Usertask.Servicio));
                     Usertask."Job No." := Rec."Nº Proyecto";
                     Usertask.Modify();
                     DoccAttach2.SetRange("Table ID", Database::"Cab Orden fijación");
@@ -248,11 +253,12 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                                 Clear(Outstr);
                                 Clear(RecRef);
                                 TempBlob.CreateOutStream(Outstr);
+                                Cab.SetRange("Nº Orden", Rec."Nº Orden");
                                 RecRef.GetTable(Cab);
                                 Clear(Rep2);
                                 Observaciones := Rec.GetWorkDescription();
                                 Rep2.CargaObservaciones(Observaciones, Rec."Título");
-                                Rep2.SetTableView(Rec);
+                                Rep2.SetTableView(Cab);
                                 Rep2.SaveAs('', ReportFormat::Pdf, Outstr, RecRef);
                                 //Report.SaveAs(Report::"Etiqueta orden fijacion Vallas", '', ReportFormat::Pdf, Outstr, RecRef);
                                 RecRef.Close();
@@ -447,6 +453,7 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                             DoccAttachTask := DoccAttach;
                             DoccAttachTask."No." := UsertaskNew."No.";
                             DoccAttachTask.Insert();
+                            AdjuntarPlan(UserTaskNew);
                         //Generar Una vez Revisadas las tareas
                         //Gtask.CrearTareaFijacion(Rec, UsertaskNew);
                         until DoccAttach.Next() = 0;
@@ -549,6 +556,8 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     Responsable: Guid;
                     Supervisor: Guid;
                     ListaCorreos: Text;
+                    DepartamentoTarea: Text;
+                    ServicioTarea: Text;
                     Id: Integer;
                     UserTaskNew: Record "User Task";
                     UserTaskOld: Record "User Task";
@@ -648,7 +657,10 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                         end;
                     end;
                     User.Get(UserSecurityId());
-                    Procesos_Gtask.DevuelveSupervisoryResponsable(Responsable, Supervisor, 'TALLER', 'TALLER', TipoIncidencia.Code, EmailResponsable, EmailSupervisor, User, UserTask, ListaCorreos);
+                    DepartamentoTarea := 'TALLER';
+                    ServicioTarea := 'TALLER';
+                    Procesos_Gtask.DepartamentosPorCategoria(TipoIncidencia.Code, DepartamentoTarea, ServicioTarea);
+                    Procesos_Gtask.DevuelveSupervisoryResponsable(Responsable, Supervisor, DepartamentoTarea, ServicioTarea, TipoIncidencia.Code, EmailResponsable, EmailSupervisor, User, UserTask, ListaCorreos);
                     UserSetups.Reset();
                     //UserTask.Validate("User Task Group Assigned To", 'FIJACION');
                     UserTask.Validate(Priority, Usertask.Priority::High);
@@ -669,8 +681,8 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     // If not IsNullGuid(UserTask.Supervisor) then
                     //     UserTask."Created By" := Usertask.Supervisor;
                     Usertask.OrdenFijacion := Rec."Nº Orden";
-                    Usertask.Departamento := 'TALLER';
-                    Usertask.Servicio := 'TALLER';
+                    Usertask.Departamento := CopyStr(DepartamentoTarea, 1, MaxStrLen(Usertask.Departamento));
+                    Usertask.Servicio := CopyStr(ServicioTarea, 1, MaxStrLen(Usertask.Servicio));
                     Usertask."Job No." := Rec."Nº Proyecto";
                     Usertask.Modify();
                     DoccAttach.Init();
@@ -820,6 +832,7 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                             DoccAttachTask := DoccAttach;
                             DoccAttachTask."No." := UsertaskNew."No.";
                             DoccAttachTask.Insert();
+                            AdjuntarPlan(UserTaskNew);
                         //Generar Una vez Revisadas las tareas
                         //Gtask.CrearTareaFijacion(Rec, UsertaskNew);
                         until DoccAttach.Next() = 0;
@@ -976,6 +989,8 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     Responsable: Guid;
                     Supervisor: Guid;
                     ListaCorreos: Text;
+                    DepartamentoTarea: Text;
+                    ServicioTarea: Text;
                     Id: Integer;
                     UserTaskNew: Record "User Task";
                     Observaciones: Text;
@@ -1087,7 +1102,10 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                         end;
                     end;
                     User.Get(UserSecurityId());
-                    Procesos_Gtask.DevuelveSupervisoryResponsable(Responsable, Supervisor, 'TALLER', 'TALLER', TipoIncidencia.Code, EmailResponsable, EmailSupervisor, User, UserTask, ListaCorreos);
+                    DepartamentoTarea := 'TALLER';
+                    ServicioTarea := 'TALLER';
+                    Procesos_Gtask.DepartamentosPorCategoria(TipoIncidencia.Code, DepartamentoTarea, ServicioTarea);
+                    Procesos_Gtask.DevuelveSupervisoryResponsable(Responsable, Supervisor, DepartamentoTarea, ServicioTarea, TipoIncidencia.Code, EmailResponsable, EmailSupervisor, User, UserTask, ListaCorreos);
                     UserSetups.Reset();
                     //UserTask.Validate("User Task Group Assigned To", 'FIJACION');
                     UserTask.Validate(Priority, Usertask.Priority::High);
@@ -1106,8 +1124,8 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     // If not IsNullGuid(UserTask.Supervisor) then
                     //     UserTask."Created By" := Usertask.Supervisor;
                     Usertask.OrdenFijacion := Rec."Nº Orden";
-                    Usertask.Departamento := 'TALLER';
-                    Usertask.Servicio := 'TALLER';
+                    Usertask.Departamento := CopyStr(DepartamentoTarea, 1, MaxStrLen(Usertask.Departamento));
+                    Usertask.Servicio := CopyStr(ServicioTarea, 1, MaxStrLen(Usertask.Servicio));
                     Usertask."Job No." := Rec."Nº Proyecto";
                     Usertask.Modify();
                     DoccAttach2.SetRange("Table ID", Database::"Cab Orden fijación");
@@ -1141,11 +1159,12 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                                 Clear(Outstr);
                                 Clear(RecRef);
                                 TempBlob.CreateOutStream(Outstr);
+                                Cab.SetRange("Nº Orden", Rec."Nº Orden");
                                 RecRef.GetTable(Cab);
                                 Clear(Rep2);
                                 Observaciones := Rec.GetWorkDescription();
                                 Rep2.CargaObservaciones(Observaciones, Rec."Título");
-                                Rep2.SetTableView(Rec);
+                                Rep2.SetTableView(Cab);
                                 Rep2.SaveAs('', ReportFormat::Pdf, Outstr, RecRef);
                                 //Report.SaveAs(Report::"Etiqueta orden fijacion Vallas", '', ReportFormat::Pdf, Outstr, RecRef);
                                 RecRef.Close();
@@ -1340,6 +1359,7 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                             DoccAttachTask := DoccAttach;
                             DoccAttachTask."No." := UsertaskNew."No.";
                             DoccAttachTask.Insert();
+                            AdjuntarPlan(UserTaskNew);
                         //Generar Una vez Revisadas las tareas
                         //Gtask.CrearTareaFijacion(Rec, UsertaskNew);
                         until DoccAttach.Next() = 0;
@@ -1463,6 +1483,8 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     EmailResponsable: Text;
                     EmailSupervisor: Text;
                     ListaCorreos: Text;
+                    DepartamentoTarea: Text;
+                    ServicioTarea: Text;
                     DescripcionCorreo: Text;
                     User: Record User;
                     DoccAttach: Record "Document Attachment";
@@ -1496,8 +1518,11 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
                     if DoccAttach.FindFirst() then
                         IdDocPadre := DoccAttach.Id;
 
+                    DepartamentoTarea := 'TALLER';
+                    ServicioTarea := 'TALLER';
+                    Procesos_Gtask.DepartamentosPorCategoria(Usertask."User Task Group Assigned To", DepartamentoTarea, ServicioTarea);
                     Procesos_Gtask.DevuelveSupervisoryResponsable(
-                        Usertask."Assigned To", Usertask.Supervisor, 'TALLER', 'TALLER',
+                        Usertask."Assigned To", Usertask.Supervisor, DepartamentoTarea, ServicioTarea,
                         Usertask."User Task Group Assigned To", EmailResponsable, EmailSupervisor, User, Usertask, ListaCorreos);
                     Procesos_Gtask.Email(TareaCorreo, EmailResponsable, EmailSupervisor);
                     EnviaCorreo(
@@ -1855,6 +1880,7 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
             DoccAttach.Init();
             DoccAttach."Table ID" := Database::"User Task";
             DoccAttach."No." := Format(Rec."Nº Orden");
+            DoccAttach."Document Type" := DoccAttach."Document Type"::Vallas;
 
             TM.Init();
             TM.ID := CreateGuid();
@@ -1987,6 +2013,43 @@ pageextension 92155 Fijacion extends "Ficha Orden Fijacion"
             RecRef.Close();
             tm.Delete();
         end;
+        AdjuntarPlan(Usertask);
+    end;
+
+    local procedure AdjuntarPlan(var Tarea: Record "User Task")
+    var
+        Linea: Record "Orden fijación";
+        Cab: Record "Cab Orden fijación";
+        Adjunto: Record "Document Attachment";
+        Plan: Report "Plan trabajo fijación";
+        TempBlob: Codeunit "Temp Blob";
+        RecRef: RecordRef;
+        OutStr: OutStream;
+        InStr: InStream;
+    begin
+        if not Linea.HayEnlaces(Rec."Nº Orden") then
+            exit;
+        Adjunto.SetRange("Table ID", Database::"User Task");
+        Adjunto.SetRange("No.", Tarea."No.");
+        Adjunto.SetFilter("File Name", 'Plan de trabajo %1*', Format(Rec."Nº Orden"));
+        if not Adjunto.IsEmpty() then
+            exit;
+
+        Cab.SetRange("Nº Orden", Rec."Nº Orden");
+        TempBlob.CreateOutStream(OutStr);
+        RecRef.GetTable(Cab);
+        Plan.SaveAs('', ReportFormat::Pdf, OutStr, RecRef);
+        RecRef.Close();
+        Clear(RecRef);
+        RecRef.GetTable(Tarea);
+        RecRef.Get(Tarea.RecordId);
+        TempBlob.CreateInStream(InStr);
+        Adjunto.Init();
+        Adjunto."Table ID" := Database::"User Task";
+        Adjunto."No." := Tarea."No.";
+        Adjunto."Line No." := 0;
+        Adjunto.SaveAttachmentFromStream(InStr, RecRef, 'Plan de trabajo ' + Format(Rec."Nº Orden") + '.pdf');
+        RecRef.Close();
     end;
 
     var

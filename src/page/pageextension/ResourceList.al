@@ -126,6 +126,24 @@ pageextension 92174 "Resource List GTask Ext" extends "Resource List"
                     Gtask.AsignarZonaMantenimientoRecursos(Resource);
                 end;
             }
+            action(ProcesarMantenimientosVencidosRecursos)
+            {
+                ApplicationArea = All;
+                Caption = 'Crear tareas dosier vencidas (recursos)';
+                Image = CreateDocument;
+                ToolTip = 'Crea tareas «Crear dosier» para recursos con fecha de próximo mantenimiento vencida. No crea órdenes de trabajo ni incidencias. Omite recursos que ya tengan una tarea «Crear dosier» abierta.';
+
+                trigger OnAction()
+                var
+                    Gtask: Codeunit Gtask;
+                    N: Integer;
+                begin
+                    if not Confirm('¿Crear tareas «Crear dosier» para todos los recursos con mantenimiento vencido?', false) then
+                        exit;
+                    N := Gtask.ProcesarMantenimientosVencidosRecursos();
+                    Message('Se han creado %1 tareas «Crear dosier» para recursos.', N);
+                end;
+            }
         }
         addlast(Category_Process)
         {
@@ -136,6 +154,7 @@ pageextension 92174 "Resource List GTask Ext" extends "Resource List"
             actionref(NuevaIncidencia_Promoted; NuevaIncidencia) { }
             actionref(NuevoMantenimiento_Promoted; NuevoMantenimiento) { }
             actionref(AsignarZonaMantenimiento_Promoted; AsignarZonaMantenimiento) { }
+            actionref(ProcesarMantenimientosVencidosRecursos_Promoted; ProcesarMantenimientosVencidosRecursos) { }
         }
     }
 

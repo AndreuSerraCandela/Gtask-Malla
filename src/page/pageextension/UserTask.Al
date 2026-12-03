@@ -94,8 +94,24 @@ pageextension 92154 "UserTask" extends "User Task card"
             Visible = false;
 
         }
+        modify("Completed DateTime")
+        {
+            Visible = false;
+        }
         addafter("Due DateTime")
         {
+            field("Fecha finalización"; Rec."Completed DateTime")
+            {
+                ApplicationArea = All;
+                Caption = 'Fecha finalización';
+                Editable = false;
+                ToolTip = 'Fecha real de cierre de la tarea (campo estándar Completed DateTime de Business Central).';
+            }
+            field("Fecha Comunicado Cambio"; Rec."Fecha Comunicado Cambio")
+            {
+                ApplicationArea = All;
+                Visible = false;
+            }
             group(RecurrenciaAviso)
             {
                 Caption = 'Recurrencia y aviso';
@@ -142,6 +158,27 @@ pageextension 92154 "UserTask" extends "User Task card"
             {
                 Caption = 'Nº Proyecto';
                 ApplicationArea = All;
+            }
+            field(EmpresaRecordatorio; EmpresaRecordatorio)
+            {
+                ApplicationArea = All;
+                Caption = 'Empresa';
+                Editable = false;
+                Visible = EsRecordatorio;
+            }
+            field(ClienteRecordatorio; ClienteRecordatorio)
+            {
+                ApplicationArea = All;
+                Caption = 'Código cliente';
+                Editable = false;
+                Visible = EsRecordatorio;
+            }
+            field(NombreClienteRecordatorio; NombreClienteRecordatorio)
+            {
+                ApplicationArea = All;
+                Caption = 'Nombre cliente';
+                Editable = false;
+                Visible = EsRecordatorio;
             }
             field("Tipo objetivo"; Rec."Tipo objetivo")
             {
@@ -369,6 +406,7 @@ pageextension 92154 "UserTask" extends "User Task card"
             Rec.Modify();
         end;
         Rec.ActualizarFechaAviso();
+        CargarContextoRecordatorio();
         ActualizarChecklist();
     end;
 
@@ -443,6 +481,44 @@ pageextension 92154 "UserTask" extends "User Task card"
         ChecklistTareaUsuario.CrearDesdePlantilla(Rec.ID, CategoriaChecklist);
     end;
 
+    local procedure CargarContextoRecordatorio()
+    var
+        Comentario: Record "Comment Line";
+        Cliente: Record Customer;
+    begin
+        Clear(EmpresaRecordatorio);
+        Clear(ClienteRecordatorio);
+        Clear(NombreClienteRecordatorio);
+        EsRecordatorio :=
+            (Rec."Categoría" = 'RECORDATORIO') or
+            (Rec."User Task Group Assigned To" = 'RECORDATORIO');
+        if not EsRecordatorio then
+            exit;
+
+        EmpresaRecordatorio := Rec.EmpresaTarea;
+        if EmpresaRecordatorio = '' then
+            EmpresaRecordatorio := CompanyName;
+
+        Cliente.ChangeCompany(EmpresaRecordatorio);
+        if Rec.Id_record.TableNo = Database::Customer then
+            if Cliente.Get(Rec.Id_record) then begin
+                ClienteRecordatorio := Cliente."No.";
+                NombreClienteRecordatorio := Cliente.Name;
+                exit;
+            end;
+
+        Comentario.SetRange("Id Tarea Recordatorio", Rec.ID);
+        Comentario.SetRange(Proveedor, false);
+        Comentario.SetFilter(
+            "Table Name", '%1|%2',
+            Comentario."Table Name"::Customer, Comentario."Table Name"::Anotaciones);
+        if Comentario.FindFirst() then
+            if Cliente.Get(Comentario."No.") then begin
+                ClienteRecordatorio := Cliente."No.";
+                NombreClienteRecordatorio := Cliente.Name;
+            end;
+    end;
+
     local procedure FinishPage(Borrar: Text)
     var
         Gtask: Codeunit Gtask;
@@ -480,6 +556,10 @@ pageextension 92154 "UserTask" extends "User Task card"
         User: Record User;
         ListadeCorreos: Text;
         MostrarChecklist: Boolean;
+        EsRecordatorio: Boolean;
+        EmpresaRecordatorio: Text[30];
+        ClienteRecordatorio: Code[20];
+        NombreClienteRecordatorio: Text[100];
 
 
 }

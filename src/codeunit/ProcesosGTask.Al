@@ -28,12 +28,6 @@ codeunit 7001149 Procesos_GTask
         IsHandled := true;
     end;
 
-    [EventSubscriber(ObjectType::Table, Database::"User Task", 'OnAfterModifyEvent', '', false, false)]
-    local procedure OnAfterModifyEvent(var Rec: Record "User Task"; var xRec: Record "User Task")
-    begin
-        Rec."Fecha Cambio" := CurrentDateTime;
-    end;
-
     [EventSubscriber(ObjectType::Table, Database::"User Task", 'OnAfterInsertEvent', '', false, false)]
     local procedure UserTaskOnAfterInsert(var Rec: Record "User Task"; RunTrigger: Boolean)
     begin
@@ -67,7 +61,7 @@ codeunit 7001149 Procesos_GTask
             exit;
         if xRec.Presentación <> 0D then
             exit;
-        CrearTareaSolicitudSilenciosa(Rec, 'Solicitud Presentada', Rec.Presentación);
+        EncolarTareaSolicitud(Rec, 'Solicitud Presentada', Rec.Presentación);
     end;
 
     [EventSubscriber(ObjectType::Table, Database::Solicitudes, 'OnAfterValidateEvent', 'Fecha Tasas Recibidas', false, false)]
@@ -77,7 +71,7 @@ codeunit 7001149 Procesos_GTask
             exit;
         if xRec."Fecha Tasas Recibidas" <> 0D then
             exit;
-        CrearTareaSolicitudSilenciosa(Rec, 'Solicitud Tasas Recibidas', Rec."Fecha Tasas Recibidas");
+        EncolarTareaSolicitud(Rec, 'Solicitud Tasas Recibidas', Rec."Fecha Tasas Recibidas");
     end;
 
     [EventSubscriber(ObjectType::Table, Database::Solicitudes, 'OnAfterValidateEvent', 'Fecha Tasas Pagadas', false, false)]
@@ -87,7 +81,27 @@ codeunit 7001149 Procesos_GTask
             exit;
         if xRec."Fecha Tasas Pagadas" <> 0D then
             exit;
-        CrearTareaSolicitudSilenciosa(Rec, 'Solicitud Tasas Pagadas', Rec."Fecha Tasas Pagadas");
+        EncolarTareaSolicitud(Rec, 'Solicitud Tasas Pagadas', Rec."Fecha Tasas Pagadas");
+    end;
+
+    procedure EncolarTareaSolicitud(var Solicitud: Record Solicitudes; Motivo: Text; FechaReferencia: Date)
+    var
+        Cola: Record "Cola Tarea Solicitud";
+    begin
+        Cola.Init();
+        Cola."Nº Solicitud" := Solicitud."Nº Solicitud";
+        Cola.Motivo := CopyStr(Motivo, 1, MaxStrLen(Cola.Motivo));
+        Cola."Fecha Referencia" := FechaReferencia;
+        Cola.Insert(true);
+        if not TaskScheduler.CanCreateTask() then
+            exit;
+        TaskScheduler.CreateTask(
+            Codeunit::"Procesar Cola Tarea Solicitud",
+            0,
+            true,
+            CompanyName,
+            CurrentDateTime,
+            Cola.RecordId);
     end;
 
     /// <summary>
@@ -772,6 +786,15 @@ codeunit 7001149 Procesos_GTask
     var
         ColaGtaskEstado: Codeunit ColaGtaskEstado;
     begin
+        if (Rec.Estado = Rec.Estado::Finalizado) and (xRec.Estado <> xRec.Estado::Finalizado) then begin
+            Rec."Fecha Cambio" := CurrentDateTime;
+            if ColaGtaskEstado.EstaSuprimido() then
+                Rec."Fecha Comunicado Cambio" := Rec."Fecha Cambio";
+            if Rec."Completed DateTime" = 0DT then
+                Rec."Completed DateTime" := Rec."Fecha Cambio";
+            if Rec."Percent Complete" < 100 then
+                Rec."Percent Complete" := 100;
+        end;
         if not RunTrigger then
             exit;
         if Rec.Id_Tarea = '' then
@@ -790,16 +813,17 @@ codeunit 7001149 Procesos_GTask
         OrdenFijacion: Record "Orden fijación";
         ColaGtaskEstado: Codeunit ColaGtaskEstado;
     begin
-        if Rec.Id_Tarea <> '' Then begin
-            //where(OrdenFijacion = field("Nº Orden"), Reserva = field("Nº Reserva"))
-            if OrdenFijacion.Get(Rec.OrdenFijacion, Rec.Reserva) then begin
-                OrdenFijacion."Tiene Task" := true;
-                OrdenFijacion."Estado Tarea" := Rec.Estado;
-                OrdenFijacion.Modify();
-            end;
-        end;
+        // Modify(false) de la cola no debe tocar órdenes ni reencolar: evita el error
+        // "acabamos de actualizar esta página" en Job Queue.
         if not RunTrigger then
             exit;
+        if Rec.Id_Tarea <> '' then
+            if (Rec.OrdenFijacion <> 0) and (Rec.Reserva <> 0) then
+                if OrdenFijacion.Get(Rec.OrdenFijacion, Rec.Reserva) then begin
+                    OrdenFijacion."Tiene Task" := true;
+                    OrdenFijacion."Estado Tarea" := Rec.Estado;
+                    OrdenFijacion.Modify();
+                end;
         if Rec.Id_Tarea = '' then
             exit;
         if ColaGtaskEstado.EstaSuprimido() then
@@ -969,6 +993,7 @@ codeunit 7001149 Procesos_GTask
                 Tareas.Estado::Finalizado:
                     begin
                         JsonObjt.Add('state', 'FINISHED');
+                        JsonObjt.Add('finishedAt', Gtask.Hora(Gtask.FechaCierreParaGtask(Tareas)));
                     end;
             end;
             JsonObjt.Add('description', Tareas.Title);
@@ -1634,6 +1659,8 @@ codeunit 7001149 Procesos_GTask
         JsonFormater.WriteBooleanProperty('resuelta', Incidencias.Estado = Incidencias.Estado::Cerrada);
         //peticion
         JsonFormater.WriteBooleanProperty('peticion', Incidencias."Es Peticion");
+        if Incidencias."Dosier Origen" <> '' then
+            JsonFormater.WriteStringProperty('dosierOrigen', Incidencias."Dosier Origen");
         JsonFormater.WriteEndObject();
     end;
 
@@ -2175,6 +2202,27 @@ codeunit 7001149 Procesos_GTask
         // Para recuperar los documentos de Gtask
     end;
 
+
+    internal procedure DepartamentosPorCategoria(Categoria: Code[20]; var DepartamentoResponsable: Text; var DepartamentoSupervisor: Text)
+    var
+        UserxbyCategory: Record "User Task Group Member";
+    begin
+        if DepartamentoResponsable = '' then
+            DepartamentoResponsable := 'TALLER';
+        if DepartamentoSupervisor = '' then
+            DepartamentoSupervisor := 'TALLER';
+
+        UserxbyCategory.SetRange("User Task Group Code", Categoria);
+        UserxbyCategory.SetRange(Responsable, true);
+        if UserxbyCategory.FindFirst() then
+            DepartamentoResponsable := UserxbyCategory.Departamento;
+
+        UserxbyCategory.Reset();
+        UserxbyCategory.SetRange("User Task Group Code", Categoria);
+        UserxbyCategory.SetRange(Supervisor, true);
+        if UserxbyCategory.FindFirst() then
+            DepartamentoSupervisor := UserxbyCategory.Departamento;
+    end;
 
     internal procedure DevuelveSupervisoryResponsable(
        Var Responsable: Guid;
@@ -3190,6 +3238,7 @@ codeunit 7001149 Procesos_GTask
         saltarPorTareaPendiente: Boolean;
     begin
         Emplazamientos.SetFilter("Zona Limpieza", '<>%1', 0);
+        Emplazamientos.SetFilter(Estado, '<>%1', Emplazamientos.Estado::Baja);
         if not Emplazamientos.FindSet() then
             exit(0);
 
@@ -3231,6 +3280,7 @@ codeunit 7001149 Procesos_GTask
         until Emplazamientos.Next() = 0;
         Emplazamientos.Reset();
         Emplazamientos.SetFilter("Zona Revisión", '<>%1', 0);
+        Emplazamientos.SetFilter(Estado, '<>%1', Emplazamientos.Estado::Baja);
         if not Emplazamientos.FindSet() then
             exit(0);
 
@@ -4129,6 +4179,8 @@ codeunit 7001149 Procesos_GTask
         Employee: Record Employee;
         UsuariosGtask: Record UsuariosGtask;
     begin
+        if Rec."Resource No." <> '' then
+            exit;
         UsuariosGtask.SetRange("Id Usuario", UserSecurityId());
         if not UsuariosGtask.FindFirst() then
             Error('No se ha encontrado el usuario %1 en la tabla UsuariosGtask', UserId());
@@ -4139,9 +4191,17 @@ codeunit 7001149 Procesos_GTask
 
     end;
 
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Change Log Management", 'OnAfterIsAlwaysLoggedTable', '', false, false)]
+    local procedure OnAfterIsAlwaysLoggedTableEmplazamientos(TableID: Integer; var AlwaysLogTable: Boolean)
+    begin
+        if TableID = Database::Emplazamientos then
+            AlwaysLogTable := true;
+    end;
+
     procedure CargarLineas(var Buffer: Record "User Task" temporary; Emplazamiento: Record Emplazamientos)
     var
         UserTask: Record "User Task";
+        ChangeLogEntry: Record "Change Log Entry";
         TareasYaMostradas: List of [Integer];
         LineId: Integer;
     begin
@@ -4150,12 +4210,23 @@ codeunit 7001149 Procesos_GTask
         if Emplazamiento."Nº Emplazamiento" = '' then
             exit;
 
+        ChangeLogEntry.SetRange("Table No.", Database::Emplazamientos);
+        ChangeLogEntry.SetRange("Record ID", Emplazamiento.RecordId);
+        if ChangeLogEntry.IsEmpty() then begin
+            ChangeLogEntry.SetRange("Record ID");
+            ChangeLogEntry.SetRange("Primary Key Field 2 Value", Emplazamiento."Nº Emplazamiento");
+        end;
+        if ChangeLogEntry.FindSet() then
+            repeat
+                AgregarLineaCambio(Buffer, ChangeLogEntry, Emplazamiento, LineId);
+            until ChangeLogEntry.Next() = 0;
+
         UserTask.Reset();
         UserTask.SetRange(Id_record, Emplazamiento.RecordId);
         if UserTask.FindSet() then
             repeat
                 if not TareaYaIncluida(TareasYaMostradas, UserTask.ID) then
-                    AgregarLineaTarea(Buffer, UserTask, LineId);
+                    AgregarLineaTarea(Buffer, UserTask, LineId, TareasYaMostradas);
             until UserTask.Next() = 0;
 
         UserTask.Reset();
@@ -4163,14 +4234,61 @@ codeunit 7001149 Procesos_GTask
         if UserTask.FindSet() then
             repeat
                 if not TareaYaIncluida(TareasYaMostradas, UserTask.ID) then
-                    AgregarLineaTarea(Buffer, UserTask, LineId);
+                    AgregarLineaTarea(Buffer, UserTask, LineId, TareasYaMostradas);
             until UserTask.Next() = 0;
 
         Buffer.SetCurrentKey("Start DateTime");
         Buffer.Ascending(false);
     end;
 
-    local procedure AgregarLineaTarea(var Buffer: Record "User Task" temporary; UserTask: Record "User Task"; var LineId: Integer)
+    local procedure AgregarLineaCambio(var Buffer: Record "User Task" temporary; ChangeLogEntry: Record "Change Log Entry"; Emplazamiento: Record Emplazamientos; var LineId: Integer)
+    var
+        User: Record User;
+        Campo: Text;
+        Descripcion: Text;
+    begin
+        LineId += 1;
+        Buffer.Init();
+        Buffer.ID := LineId;
+        Buffer.Resource := 'CAMBIO';
+        Buffer."Start DateTime" := ChangeLogEntry."Date and Time";
+        Buffer.Estado := Buffer.Estado::Finalizado;
+        Buffer.Id_record := Emplazamiento.RecordId;
+        Buffer.TareaAnterior := ChangeLogEntry."Entry No.";
+        Buffer.TipoTarea := Emplazamiento."Nº Emplazamiento";
+        Buffer."No." := CopyStr(Format(ChangeLogEntry."Entry No."), 1, MaxStrLen(Buffer."No."));
+
+        ChangeLogEntry.CalcFields("Field Caption");
+        Campo := ChangeLogEntry."Field Caption";
+        if Campo = '' then
+            Campo := StrSubstNo('Campo %1', ChangeLogEntry."Field No.");
+
+        case ChangeLogEntry."Type of Change" of
+            ChangeLogEntry."Type of Change"::Insertion:
+                begin
+                    Buffer.Title := CopyStr('Alta · ' + Campo, 1, MaxStrLen(Buffer.Title));
+                    Descripcion := CopyStr(ChangeLogEntry."New Value", 1, 250);
+                end;
+            ChangeLogEntry."Type of Change"::Deletion:
+                begin
+                    Buffer.Title := CopyStr('Baja · ' + Campo, 1, MaxStrLen(Buffer.Title));
+                    Descripcion := CopyStr(ChangeLogEntry."Old Value", 1, 250);
+                end;
+            else begin
+                Buffer.Title := CopyStr(Campo, 1, MaxStrLen(Buffer.Title));
+                Descripcion := CopyStr(StrSubstNo('%1 → %2', ChangeLogEntry."Old Value", ChangeLogEntry."New Value"), 1, 250);
+            end;
+        end;
+        Buffer.SetDescription(Descripcion);
+
+        User.SetRange("User Name", ChangeLogEntry."User ID");
+        if User.FindFirst() then
+            Buffer."Assigned To" := User."User Security ID";
+
+        Buffer.Insert(false);
+    end;
+
+    local procedure AgregarLineaTarea(var Buffer: Record "User Task" temporary; UserTask: Record "User Task"; var LineId: Integer; var TareasYaMostradas: List of [Integer])
     begin
         LineId += 1;
         Buffer.Init();
@@ -4181,6 +4299,8 @@ codeunit 7001149 Procesos_GTask
         if Buffer.Resource = '' then
             Buffer.Resource := 'TAREA';
         Buffer.Insert(false);
+        if UserTask.ID <> 0 then
+            TareasYaMostradas.Add(UserTask.ID);
     end;
 
     local procedure TareaYaIncluida(TareasYaMostradas: List of [Integer]; TaskId: Integer): Boolean
@@ -4201,6 +4321,9 @@ codeunit 7001149 Procesos_GTask
         Imagenes: Record "Imagenes Orden fijación";
         UserTask: Record "User Task";
     begin
+        if BufferLine.Resource = 'CAMBIO' then
+            exit(false);
+
         if BufferLine.Id_record.TableNo = Database::Incidencias then begin
             if Incidencias.Get(BufferLine.Id_record) then begin
                 if Incidencias."Nº Orden" <> 0 then begin
@@ -4240,8 +4363,19 @@ codeunit 7001149 Procesos_GTask
     var
         Incidencias: Record Incidencias;
         UserTask: Record "User Task";
+        Emplazamientos: Record Emplazamientos;
+        ChangeLogEntry: Record "Change Log Entry";
         Gtask: Codeunit Gtask;
     begin
+        if BufferLine.Resource = 'CAMBIO' then begin
+            if Emplazamientos.Get(BufferLine.Id_record) then
+                Page.Run(Page::"Ficha Parada Bus", Emplazamientos)
+            else
+                if ChangeLogEntry.Get(BufferLine.TareaAnterior) then
+                    Page.Run(Page::"Change Log Entries", ChangeLogEntry);
+            exit;
+        end;
+
         if BufferLine.Id_record.TableNo = Database::Incidencias then begin
             Incidencias.Get(BufferLine.Id_record);
             if Incidencias."Es Peticion" then begin
@@ -4325,6 +4459,14 @@ codeunit 7001149 Procesos_GTask
         Emplazamientos: Record Emplazamientos;
         emplazamiento: Code[20];
     begin
+        if (UserTask."Categoría" = 'RECORDATORIO') or
+           (UserTask."User Task Group Assigned To" = 'RECORDATORIO')
+        then begin
+            IsHandled := true;
+            AbrirClienteRecordatorio(UserTask);
+            exit;
+        end;
+
         If UserTask."Object ID" = Page::"Ficha emplazamiento" then begin
             IsHandled := true;
             If Emplazamientos.Get(UserTask.Id_record) then begin
@@ -4348,6 +4490,40 @@ codeunit 7001149 Procesos_GTask
                     Page.Run(Page::"Ficha emplazamiento", Emplazamientos);
             end;
         end;
+    end;
+
+    local procedure AbrirClienteRecordatorio(var UserTask: Record "User Task")
+    var
+        Cliente: Record Customer;
+        Comentario: Record "Comment Line";
+        Empresa: Text;
+    begin
+        Empresa := UserTask.EmpresaTarea;
+        if Empresa = '' then
+            Empresa := CompanyName;
+
+        if UserTask.Id_record.TableNo <> Database::Customer then begin
+            Comentario.SetRange("Id Tarea Recordatorio", UserTask.ID);
+            Comentario.SetRange(Proveedor, false);
+            Comentario.SetFilter(
+                "Table Name", '%1|%2',
+                Comentario."Table Name"::Customer, Comentario."Table Name"::Anotaciones);
+            if Comentario.FindFirst() then begin
+                Comentario.RepararVinculoRecordatorio();
+                UserTask.Get(UserTask.ID);
+                Empresa := UserTask.EmpresaTarea;
+                if Empresa = '' then
+                    Empresa := CompanyName;
+            end;
+        end;
+
+        Cliente.ChangeCompany(Empresa);
+        if UserTask.Id_record.TableNo <> Database::Customer then
+            Error('No se ha podido localizar el cliente asociado a la tarea %1.', UserTask.ID);
+        if not Cliente.Get(UserTask.Id_record) then
+            Error('No se ha podido localizar el cliente asociado a la tarea %1 en la empresa %2.', UserTask.ID, Empresa);
+
+        Page.Run(Page::"Customer Card", Cliente);
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"To-do", 'OnAfterSetFilterFromTask', '', false, false)]

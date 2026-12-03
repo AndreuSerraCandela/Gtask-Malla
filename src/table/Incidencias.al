@@ -156,6 +156,12 @@ table 7001250 "Incidencias"
             DataClassification = CustomerContent;
             InitValue = Correctivo;
         }
+        field(31; "Dosier Origen"; Code[20])
+        {
+            Caption = 'Dosier origen';
+            DataClassification = CustomerContent;
+            TableRelation = Incidencias."No." where("Tipo Intervención" = const(Dosier));
+        }
     }
     keys
     {

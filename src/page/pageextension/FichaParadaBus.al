@@ -2,25 +2,15 @@ pageextension 50115 FichaParadaBusExtension extends "Ficha Parada Bus"
 {
     layout
     {
-
-        modify("Fecha instalación")
+        addbefore("Descripción")
         {
-            Caption = 'Detalle Log Parada';
-
-
-            trigger OnDrillDown()
-            var
-                DetalleLogParada: Page "Detalle Log Parada";
-            begin
-                DetalleLogParada.SetEmplazamiento(Rec);
-                DetalleLogParada.Run();
-            end;
-
-
+            field(Estado; Rec.Estado)
+            {
+                Caption = 'Estado';
+                ToolTip = 'Estado de la parada.';
+                //Editable = false;
+            }
         }
-
-
-
 
         addlast(Content)
         {
@@ -157,7 +147,7 @@ pageextension 50115 FichaParadaBusExtension extends "Ficha Parada Bus"
                 ApplicationArea = All;
                 Caption = 'Detalle log parada';
                 Image = History;
-                ToolTip = 'Tareas de esta parada. Abra cada línea para ver o subir documentación adjunta.';
+                ToolTip = 'Cambios de ficha y tareas de esta parada. Abra cada línea para ver el origen o la documentación adjunta.';
 
                 trigger OnAction()
                 var

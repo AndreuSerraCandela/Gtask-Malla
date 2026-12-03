@@ -21,7 +21,7 @@ page 50127 "Detalle Log Parada"
                 {
                     ApplicationArea = All;
                     Caption = 'Tipo';
-                    ToolTip = 'Incidencia, orden de trabajo o tarea.';
+                    ToolTip = 'Cambio de ficha, incidencia, orden de trabajo o tarea.';
                     DrillDown = true;
 
                     trigger OnDrillDown()
@@ -129,7 +129,7 @@ page 50127 "Detalle Log Parada"
                 ApplicationArea = All;
                 Caption = 'Abrir';
                 Image = View;
-                ToolTip = 'Abre la tarea asociada.';
+                ToolTip = 'Abre el cambio de ficha o la tarea asociada.';
 
                 trigger OnAction()
                 begin
@@ -141,7 +141,7 @@ page 50127 "Detalle Log Parada"
                 ApplicationArea = All;
                 Caption = 'Actualizar';
                 Image = Refresh;
-                ToolTip = 'Vuelve a cargar las tareas de la parada.';
+                ToolTip = 'Vuelve a cargar los cambios de ficha y las tareas de la parada.';
 
                 trigger OnAction()
                 var
@@ -197,6 +197,8 @@ page 50127 "Detalle Log Parada"
     local procedure TipoEntradaTxt(): Text[30]
     begin
         case Rec.Resource of
+            'CAMBIO':
+                exit('Cambio ficha');
             'INCIDENCIA':
                 exit('Incidencia');
             'ORDEN':
@@ -214,12 +216,19 @@ page 50127 "Detalle Log Parada"
     local procedure NombreUsuarioTxt(): Text[100]
     var
         UsuarioGtask: Record UsuariosGtask;
+        User: Record User;
     begin
         if IsNullGuid(Rec."Assigned To") then
             exit('');
         UsuarioGtask.SetRange("Id Usuario", Rec."Assigned To");
         if UsuarioGtask.FindFirst() then
             exit(CopyStr(UsuarioGtask.Nombre + ' ' + UsuarioGtask.Apellido, 1, 100));
+        User.SetRange("User Security ID", Rec."Assigned To");
+        if User.FindFirst() then begin
+            if User."Full Name" <> '' then
+                exit(CopyStr(User."Full Name", 1, 100));
+            exit(CopyStr(User."User Name", 1, 100));
+        end;
         exit('');
     end;
 

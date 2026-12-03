@@ -29,7 +29,6 @@ codeunit 7001148 GTask
         MarcarTareasComunicadas();
         EnviarCorreoFicheros();
         CrearTareasSinId();
-        ProcesarMantenimientosVencidos();
         Procesos_GTask.EnviarAvisosTareasProgramadas();
         // GetTareas();
     end;
@@ -101,9 +100,11 @@ codeunit 7001148 GTask
                 Tareas.Estado::Finalizado:
                     begin
                         JsonObjt.Add('state', 'FINISHED');
+                        JsonObjt.Add('finishedAt', Hora(FechaCierreParaGtask(Tareas)));
                     end;
             end;
             JsonObjt.Add('user', responsable);
+            JsonObjt.Add('bc', true);
             JsonObjt.WriteTo(Json);
             Clear(RestApi);
 
@@ -276,6 +277,7 @@ codeunit 7001148 GTask
         CompanyInfo.Get();
         Clear(JsonObjt);
         JsonObjt.Add('type', 'NORMAL');
+        JsonObjt.Add('bc', true);
         JsonObjt.WriteTo(Json);
         RestApi.RestApiToken(CompanyInfo."Url Task" + 'task/' + Id_Tarea, Token(), RequestType::put, Json);
     end;
@@ -467,6 +469,7 @@ codeunit 7001148 GTask
                 JsonChats.Add(JsonChat);
             until Chat.Next() = 0;
             JsonTask.Add('chat', JsonChats);
+            JsonTask.Add('bc', true);
             JsonTask.WriteTo(Json);
             Clear(RestApi);
             Json := RestApi.RestApiToken(CompanyInfo."Url Task" + 'task/' + Id_Tarea, Token(), RequestType::put, Json);
@@ -494,6 +497,7 @@ codeunit 7001148 GTask
             CompanyInfo.Get();
             IdNavision := CompanyInfo."Clave Recursos" + IdNavision;
             JsonObjt.Add('Id_Navision', IdNavision);
+            JsonObjt.Add('bc', true);
             JsonObjt.WriteTo(Json);
             Json := RestApi.RestApiToken(CompanyInfo."Url Task" + 'task/' + Tareas.Id_Tarea, Token(), RequestType::put, Json);
             Commit();
@@ -756,14 +760,12 @@ codeunit 7001148 GTask
         Docuname2: Text;
         JsonDocumentos: JsonArray;
         JsonTokenDoc: JsonToken;
-        SaltarTareaAlineada: Boolean;
     begin
         CompanyInfo.Get();
         UserGtaskMalla.ChangeCompany('Malla Publicidad');
         Json := RestApi.RestApiToken(CompanyInfo."Url Task" + 'task', Token(), RequestType::Get, '');
         JsonArray.ReadFrom(Json);
         foreach JsonToken in JsonArray do begin
-            SaltarTareaAlineada := false;
             JsonTarea := JsonToken.AsObject();
             If JsonTarea.Get('Id_Navision', JsonCampo) Then begin
                 Texto := JsonCampo.AsValue().AsText();
@@ -779,12 +781,6 @@ codeunit 7001148 GTask
                         JsonTarea.Get('_id', JsonCampo);
                         IdTarea := JsonCampo.AsValue().AsText();
                         If Tareas.Get(Id) then begin
-                            if (Tareas."Fecha Comunicado Cambio" <> 0DT) and (Tareas."Fecha Cambio" <> 0DT) and (Tareas."Fecha Comunicado Cambio" >= Tareas."Fecha Cambio") then
-                                SaltarTareaAlineada := true
-                            else begin
-                                If Tareas."Fecha Cambio" = 0DT Then Tareas."Fecha Cambio" := CurrentDateTime;
-                                If Tareas."Fecha Comunicado Cambio" = 0DT Then Tareas."Fecha Comunicado Cambio" := CurrentDateTime;
-                                If Tareas."Fecha Comunicado Cambio" >= Tareas."Fecha Cambio" then begin
                                     JsonTarea.Get('state', JsonCampo);
                                     case JsonCampo.AsValue().AsText() of
                                         'PENDING':
@@ -819,8 +815,6 @@ codeunit 7001148 GTask
 
                                     Tareas.Modify();
 
-                                end;
-                            end;
                         end; //else
                              //If Id <> 0 Then DeleteTarea(IdTarea);
                     end;
@@ -828,7 +822,7 @@ codeunit 7001148 GTask
             end else
                 CrearTareaDesdeGtaskSinNavision(JsonTarea);
 
-            if (not SaltarTareaAlineada) and JsonTarea.Get('document', JsonCampo) then begin
+            if JsonTarea.Get('document', JsonCampo) then begin
                 JsonDocumentos := JsonCampo.AsArray();
                 If JsonTarea.Get('Id_Navision', JsonCampo) Then begin
                     Texto := JsonCampo.AsValue().AsText();
@@ -1735,6 +1729,7 @@ codeunit 7001148 GTask
         JsonFormater.WriteStringProperty('owner', usuario);
         JsonFormater.WriteStringProperty('project', JobNo);
         JsonFormater.WriteStringProperty('priority', 'HIGH');
+        JsonFormater.WriteBooleanProperty('bc', true);
         Url := GetUrl(ClientType::Web, CompanyName, ObjectType::Page, Page::"User Task Card", Tarea);
         Url := UrlCorrecta(Url);
         JsonFormater.WriteStringProperty('link', Url);
@@ -2310,6 +2305,7 @@ codeunit 7001148 GTask
         if Tarea.IdQr <> '' then
             JsonFormater.WriteStringProperty('IdQr', Tarea.IdQr);
         JsonFormater.WriteStringProperty('priority', 'HIGH');
+        JsonFormater.WriteBooleanProperty('bc', true);
         Url := GetUrl(ClientType::Web, CompanyName, ObjectType::Page, Page::"User Task Card", Tarea);
         Url := UrlCorrecta(Url);
         JsonFormater.WriteStringProperty('link', Url);
@@ -2518,6 +2514,7 @@ codeunit 7001148 GTask
         //owner
         JsonFormater.WriteStringProperty('owner', usuario);
         JsonFormater.WriteStringProperty('priority', 'HIGH');
+        JsonFormater.WriteBooleanProperty('bc', true);
         Url := GetUrl(ClientType::Web, CompanyName, ObjectType::Page, Page::"Task Card", Tarea);
         Url := UrlCorrecta(Url);
         JsonFormater.WriteStringProperty('link', Url);
@@ -2733,6 +2730,7 @@ codeunit 7001148 GTask
         //owner
         JsonFormater.WriteStringProperty('owner', usuario);
         JsonFormater.WriteStringProperty('priority', 'HIGH');
+        JsonFormater.WriteBooleanProperty('bc', true);
         Url := GetUrl(ClientType::Web, CompanyName, ObjectType::Page, Page::"Task Card", Tarea);
         Url := UrlCorrecta(Url);
         JsonFormater.WriteStringProperty('link', Url);
@@ -3972,11 +3970,14 @@ codeunit 7001148 GTask
             exit;
         CompanyInfo.Get();
         JsonFormater.WriteStartObject('');
+        JsonFormater.WriteStringProperty('description', Tarea.Title);
+        JsonFormater.WriteStringProperty('observation', Tarea.GetDescription());
         JsonFormater.WriteStartObject('expirationDate');
         JsonFormater.WriteStringProperty('date', Hora(Tarea."Due DateTime"));
         JsonFormater.WriteNullProperty('rule');
         JsonFormater.WriteBooleanProperty('custom', false);
         JsonFormater.WriteEndObject();
+        JsonFormater.WriteBooleanProperty('bc', true);
         JsonFormater.WriteEndObject();
         Json := JsonFormater.GetJSonAsText();
         RestApi.RestApiToken(CompanyInfo."Url Task" + 'task/' + Tarea.Id_Tarea, Token(), RequestType::put, Json);
@@ -4181,6 +4182,11 @@ codeunit 7001148 GTask
 
     //Operario: Guid;
     begin
+        if EmplazamientoEnBajaParaLimpiezaORevision(TipoTarea, RecRef) then
+            exit(false);
+
+        if ExisteTareaLimpiezaORevisionAbierta(UserTask, TipoTarea, RecRef.RecordId) then
+            exit(false);
 
         Gtask.CrearCategorias(CompanyName);
         Commit();
@@ -4205,6 +4211,11 @@ codeunit 7001148 GTask
                     EmailSupervisorOld := User."Contact Email";
             end;
         end;
+        UserTask.Reset();
+        UserTask.LockTable();
+        if ExisteTareaLimpiezaORevisionAbierta(UserTask, TipoTarea, RecRef.RecordId) then
+            exit(false);
+        UserTask.Reset();
         UserTask.Init();
         UserTask.Validate(Title, Title);
         UserTask.SetDescription(Descripcion);
@@ -4314,6 +4325,43 @@ codeunit 7001148 GTask
             Procesos_GTask.EnviaCorreo(Usertask."No.", UserTask.GetDescription(), true, '', false, Title, EmailResponsable, ListadeCorreos, EmailSupervisor, '', User."Full Name", false, UserTask.Id_Tarea, false, true);
         end;
         exit(True);
+    end;
+
+    local procedure ExisteTareaLimpiezaORevisionAbierta(var UserTask: Record "User Task"; TipoTarea: Text; IdRegistro: RecordId): Boolean
+    var
+        Tipo: Text;
+    begin
+        Tipo := UpperCase(TipoTarea);
+        if (Tipo <> 'LIMPIEZA') and (Tipo <> 'REVISION') then
+            exit(false);
+        if IdRegistro.TableNo = 0 then
+            exit(false);
+
+        UserTask.Reset();
+        UserTask.SetRange(Id_record, IdRegistro);
+        UserTask.SetRange(TipoTarea, Tipo);
+        UserTask.SetFilter(Estado, '%1|%2', UserTask.Estado::Pendiente, UserTask.Estado::"En Proceso");
+        if not UserTask.IsEmpty() then
+            exit(true);
+
+        // Compatibilidad con tareas antiguas que no tenían informado TipoTarea.
+        UserTask.SetRange(TipoTarea);
+        UserTask.SetRange("User Task Group Assigned To", Tipo);
+        exit(not UserTask.IsEmpty());
+    end;
+
+    local procedure EmplazamientoEnBajaParaLimpiezaORevision(TipoTarea: Text; RecRef: RecordRef): Boolean
+    var
+        Emplaz: Record Emplazamientos;
+        Tipo: Text;
+    begin
+        Tipo := UpperCase(TipoTarea);
+        if (Tipo <> 'LIMPIEZA') and (Tipo <> 'REVISION') then
+            exit(false);
+        if RecRef.Number <> Database::Emplazamientos then
+            exit(false);
+        RecRef.SetTable(Emplaz);
+        exit(Emplaz.Estado = Emplaz.Estado::Baja);
     end;
 
     local procedure AsignarObjetivoDesdeRegistro(var UserTask: Record "User Task"; IdZona: Integer; RecRef: RecordRef)
@@ -4717,7 +4765,7 @@ codeunit 7001148 GTask
     end;
 
     /// <summary>
-    /// Aplica expirationDate y daysToPerform devueltos por GTask sin desplazar un día la fecha de inicio
+    /// Aplica expirationDate, daysToPerform y finishedAt devueltos por GTask sin desplazar un día la fecha de inicio
     /// ni sobrescribir la hora de inicio (p. ej. limpieza 08:00–13:00 el mismo día).
     /// BC envía daysToPerform = (Due - Start) + 1; 1 = mismo día calendario.
     /// </summary>
@@ -4733,6 +4781,53 @@ codeunit 7001148 GTask
         end;
         if JsonTarea.Get('daysToPerform', JsonCampo) then
             AplicarDaysToPerformDesdeGtask(Tareas, JsonCampo.AsValue().AsText());
+        if JsonTarea.Get('finishedAt', JsonCampo) then
+            if not JsonCampo.AsValue().IsNull then
+                Tareas."Completed DateTime" := JsonCampo.AsValue().AsDateTime();
+        AplicarCompletedDateTimeSiVacio(Tareas);
+    end;
+
+    /// <summary>
+    /// Fecha de cierre para Gtask y pantalla: Completed DateTime, con respaldo histórico.
+    /// </summary>
+    procedure FechaCierreParaGtask(Tareas: Record "User Task"): DateTime
+    begin
+        if Tareas."Completed DateTime" <> 0DT then
+            exit(Tareas."Completed DateTime");
+#pragma warning disable AA0232
+        if Tareas."Fecha Finalización" <> 0DT then
+            exit(Tareas."Fecha Finalización");
+#pragma warning restore AA0232
+        if Tareas."Fecha Comunicado Cambio" <> 0DT then
+            exit(Tareas."Fecha Comunicado Cambio");
+        if Tareas."Fecha Cambio" <> 0DT then
+            exit(Tareas."Fecha Cambio");
+        exit(CurrentDateTime);
+    end;
+
+    /// <summary>
+    /// Tareas finalizadas sin Completed DateTime: rellena desde campos legados o SystemModifiedAt.
+    /// </summary>
+    internal procedure AplicarCompletedDateTimeSiVacio(var Tareas: Record "User Task")
+    var
+        FechaCierre: DateTime;
+    begin
+        if Tareas.Estado <> Tareas.Estado::Finalizado then
+            exit;
+        if Tareas."Completed DateTime" <> 0DT then
+            exit;
+#pragma warning disable AA0232
+        FechaCierre := Tareas."Fecha Finalización";
+#pragma warning restore AA0232
+        if FechaCierre = 0DT then
+            FechaCierre := Tareas."Fecha Comunicado Cambio";
+        if FechaCierre = 0DT then
+            FechaCierre := Tareas."Fecha Cambio";
+        if FechaCierre = 0DT then
+            FechaCierre := Tareas.SystemModifiedAt;
+        if FechaCierre = 0DT then
+            exit;
+        Tareas."Completed DateTime" := FechaCierre;
     end;
 
     local procedure AplicarExpirationDateDesdeGtask(var Tareas: Record "User Task"; JsonFecha: JsonToken)
@@ -5128,6 +5223,7 @@ codeunit 7001148 GTask
         if Tarea.IdQr <> '' then
             JsonFormater.WriteStringProperty('IdQr', Tarea.IdQr);
         JsonFormater.WriteStringProperty('priority', 'HIGH');
+        JsonFormater.WriteBooleanProperty('bc', true);
         Url := GetUrl(ClientType::Web, CompanyName, ObjectType::Page, Page::"User Task Card", Tarea);
         Url := UrlCorrecta(Url);
         JsonFormater.WriteStringProperty('link', Url);
@@ -5200,6 +5296,9 @@ codeunit 7001148 GTask
         Id_Task: Text[30];
         IdDoc: Integer;
     begin
+        if rDet."Dosier Origen" <> '' then
+            exit;
+
         If rDet."Id_Tarea" = 0 then begin
             UserTask.SetRange(Id_Tarea, rDet."Id Tarea Gtask");
             If UserTask.FindFirst() then begin
@@ -5261,6 +5360,7 @@ codeunit 7001148 GTask
         FicheroProcesado: Record Ficheros;
         Pendientes: List of [Integer];
         Secuencia: Integer;
+        ColaGtaskEstado: Codeunit ColaGtaskEstado;
     begin
         Ficheros.ReadIsolation := IsolationLevel::ReadUncommitted;
         Ficheros.SetRange(Proceso, 'UPDATEGTASK');
@@ -5276,27 +5376,40 @@ codeunit 7001148 GTask
                     if Procesos_GTask.UpdateTaskGtask(FicheroProcesado."Nombre fichero", FicheroProcesado."Incoming Entry No.") then begin
                         FicheroProcesado.Procesado := true;
                         FicheroProcesado.Modify();
-                        if not TareasEncoladasEnEstaEjecucion.Contains(FicheroProcesado."Incoming Entry No.") then
-                            TareasEncoladasEnEstaEjecucion.Add(FicheroProcesado."Incoming Entry No.");
+                        // Marcar comunicado en el mismo ciclo, con encolado suprimido.
+                        ColaGtaskEstado.SetSuprimirEncolado(true);
+                        MarcarTareaComunicadaCambio(FicheroProcesado."Incoming Entry No.");
+                        ColaGtaskEstado.SetSuprimirEncolado(false);
                     end;
             Commit();
         end;
     end;
 
     local procedure MarcarTareasComunicadas()
+    begin
+        // Compatibilidad: el marcado queda en UpdateTasksFicheros tras cada PUT OK.
+        Clear(TareasEncoladasEnEstaEjecucion);
+    end;
+
+    local procedure MarcarTareaComunicadaCambio(IdTarea: Integer)
     var
         Tareas: Record "User Task";
-        IdTarea: Integer;
     begin
-        foreach IdTarea in TareasEncoladasEnEstaEjecucion do
-            if Tareas.Get(IdTarea) then begin
-                if Tareas."Fecha Cambio" = 0DT then
-                    Tareas."Fecha Cambio" := CurrentDateTime;
-                Tareas."Fecha Comunicado Cambio" := Tareas."Fecha Cambio";
-                Tareas.Modify(false);
-            end;
-        Clear(TareasEncoladasEnEstaEjecucion);
-        Commit();
+        if IdTarea = 0 then
+            exit;
+        SelectLatestVersion();
+        if not Tareas.Get(IdTarea) then
+            exit;
+        // Solo actualizar si aún no está alineado con el último cambio enviado.
+        if (Tareas."Fecha Comunicado Cambio" <> 0DT) and
+           (Tareas."Fecha Comunicado Cambio" >= Tareas."Fecha Cambio") and
+           (Tareas."Fecha Cambio" <> 0DT)
+        then
+            exit;
+        if Tareas."Fecha Cambio" = 0DT then
+            Tareas."Fecha Cambio" := CurrentDateTime;
+        Tareas."Fecha Comunicado Cambio" := Tareas."Fecha Cambio";
+        Tareas.Modify(false);
     end;
 
     local procedure EnviarCorreoBak(UserTask: Record "User Task"; Descripcion: Text)
@@ -5519,6 +5632,7 @@ codeunit 7001148 GTask
         Vista: Text;
         EsAsignado: Boolean;
         EsSupervisorOrden: Boolean;
+        OrdenFinalizada: Boolean;
         Incluir: Boolean;
         ResultText: Text;
     begin
@@ -5546,11 +5660,12 @@ codeunit 7001148 GTask
                 if UserTask.Get(TimeSheetHeader.Tarea) then begin
                     EsAsignado := UserTask."Assigned To" = Usuario."Id Usuario";
                     EsSupervisorOrden := Usuario.Supervisor and (UserTask.Supervisor = Usuario."Id Usuario");
+                    OrdenFinalizada := LineasOrdenFinalizadas(TimeSheetHeader."No.");
                     Incluir := false;
                     if Vista = 'supervisar' then
-                        Incluir := EsSupervisorOrden
+                        Incluir := EsSupervisorOrden and OrdenFinalizada
                     else
-                        Incluir := EsAsignado;
+                        Incluir := EsAsignado and not OrdenFinalizada;
                     if Incluir then begin
                         Clear(JsonOrden);
                         AgregarOrdenListadoJson(TimeSheetHeader, JsonOrden);
@@ -5571,13 +5686,14 @@ codeunit 7001148 GTask
     var
         Incidencias: Record Incidencias;
         RecursoTxt: Text;
+        DescripcionTxt: Text;
     begin
         JsonOrden.Add('no', TimeSheetHeader."No.");
         JsonOrden.Add('idQr', 'OT-' + TimeSheetHeader."No.");
-        JsonOrden.Add('descripcion', TimeSheetHeader.Description);
         JsonOrden.Add('direccion', TimeSheetHeader."Dirección");
         JsonOrden.Add('estado', Format(TimeSheetHeader.Estado));
         JsonOrden.Add('firmaFirmada', FirmaTecnicoTiene(TimeSheetHeader));
+        JsonOrden.Add('finalizada', LineasOrdenFinalizadas(TimeSheetHeader."No."));
 
         RecursoTxt := '';
         Incidencias.SetRange("Parte Trabajo", TimeSheetHeader."No.");
@@ -5586,9 +5702,213 @@ codeunit 7001148 GTask
             Incidencias.SetRange("Es Peticion");
             Incidencias.FindFirst();
         end;
-        if Incidencias."No." <> '' then
+        DescripcionTxt := TimeSheetHeader.Description;
+        if Incidencias."No." <> '' then begin
             RecursoTxt := Incidencias.Recurso;
+            DescripcionTxt := DescripcionOrdenDesdeIncidencia(Incidencias, DescripcionTxt);
+        end;
+        JsonOrden.Add('descripcion', DescripcionTxt);
         JsonOrden.Add('recurso', RecursoTxt);
+    end;
+
+    local procedure DescripcionOrdenDesdeIncidencia(Incidencia: Record Incidencias; Alternativa: Text): Text
+    var
+        Texto: Text;
+    begin
+        Texto := Incidencia.GetWorkDescription();
+        if DelChr(Texto, '<>', ' ') = '' then
+            Texto := Incidencia."Descripción";
+        if DelChr(Texto, '<>', ' ') = '' then
+            Texto := Alternativa;
+        exit(Texto);
+    end;
+
+    local procedure PrefijoLineaBitacoraOrden(): Text
+    begin
+        exit('|OT|');
+    end;
+
+    /// <summary>Texto de bitácora en Work Description (append-only en ordenes.malla.es).</summary>
+    local procedure FormatearLineaBitacoraOrden(UsuarioNombre: Text; Texto: Text): Text
+    var
+        Marca: Text;
+    begin
+        Marca := PrefijoLineaBitacoraOrden();
+        exit(CopyStr(
+            Marca + ' ' + Format(CurrentDateTime, 0, '<Year4>-<Month,2>-<Day,2> <Hours24,2>:<Minutes,2>') +
+            ' | ' + UsuarioNombre + ' | ' + Texto, 1, 250));
+    end;
+
+    local procedure EsLineaBitacoraOrden(Linea: Text): Boolean
+    begin
+        exit(CopyStr(DelChr(Linea, '<>', ' '), 1, StrLen(PrefijoLineaBitacoraOrden())) = PrefijoLineaBitacoraOrden());
+    end;
+
+    local procedure NuevaLineaTexto(): Text
+    var
+        Ch: Char;
+        Resultado: Text;
+    begin
+        Ch := 10;
+        Resultado[1] := Ch;
+        exit(Resultado);
+    end;
+
+    local procedure SplitTextoEnLineas(Texto: Text; var Lineas: List of [Text])
+    var
+        Resto: Text;
+        Pos: Integer;
+        Linea: Text;
+        Sep: Text;
+    begin
+        Clear(Lineas);
+        if Texto = '' then
+            exit;
+        Sep := NuevaLineaTexto();
+        Resto := Texto;
+        while Resto <> '' do begin
+            Pos := StrPos(Resto, Sep);
+            if Pos = 0 then begin
+                Lineas.Add(Resto);
+                exit;
+            end;
+            Linea := CopyStr(Resto, 1, Pos - 1);
+            Lineas.Add(Linea);
+            if Pos >= StrLen(Resto) then
+                exit;
+            Resto := CopyStr(Resto, Pos + 1);
+        end;
+    end;
+
+    local procedure SepararDescripcionYBitacoraOrden(TextoCompleto: Text; var DescripcionLimpia: Text; var JsonBitacora: JsonArray)
+    var
+        Lineas: List of [Text];
+        Linea: Text;
+        i: Integer;
+        JsonLinea: JsonObject;
+        PosUsuario: Integer;
+        PosFecha: Integer;
+        TextoLinea: Text;
+        FechaTxt: Text;
+        UsuarioTxt: Text;
+        ComentarioTxt: Text;
+        Sep: Text;
+    begin
+        Clear(JsonBitacora);
+        DescripcionLimpia := '';
+        if TextoCompleto = '' then
+            exit;
+
+        SplitTextoEnLineas(TextoCompleto, Lineas);
+        Sep := NuevaLineaTexto();
+        for i := 1 to Lineas.Count() do begin
+            Linea := Lineas.Get(i);
+            if EsLineaBitacoraOrden(Linea) then begin
+                TextoLinea := DelChr(Linea, '<>', ' ');
+                TextoLinea := CopyStr(TextoLinea, StrLen(PrefijoLineaBitacoraOrden()) + 1);
+                PosFecha := StrPos(TextoLinea, ' | ');
+                FechaTxt := '';
+                UsuarioTxt := '';
+                ComentarioTxt := TextoLinea;
+                if PosFecha > 0 then begin
+                    FechaTxt := CopyStr(TextoLinea, 1, PosFecha - 1);
+                    TextoLinea := CopyStr(TextoLinea, PosFecha + 3);
+                    PosUsuario := StrPos(TextoLinea, ' | ');
+                    if PosUsuario > 0 then begin
+                        UsuarioTxt := CopyStr(TextoLinea, 1, PosUsuario - 1);
+                        ComentarioTxt := CopyStr(TextoLinea, PosUsuario + 3);
+                    end;
+                end;
+                Clear(JsonLinea);
+                JsonLinea.Add('fecha', FechaTxt);
+                JsonLinea.Add('usuario', UsuarioTxt);
+                JsonLinea.Add('texto', ComentarioTxt);
+                JsonBitacora.Add(JsonLinea.AsToken());
+            end else
+                if DelChr(Linea, '<>', ' ') <> '' then begin
+                    if DescripcionLimpia <> '' then
+                        DescripcionLimpia += Sep;
+                    DescripcionLimpia += Linea;
+                end;
+        end;
+    end;
+
+    local procedure IncidenciaPeticionDesdeParte(NoParte: Code[20]; var Incidencia: Record Incidencias): Boolean
+    begin
+        Clear(Incidencia);
+        Incidencia.SetRange("Parte Trabajo", NoParte);
+        Incidencia.SetRange("Es Peticion", true);
+        if Incidencia.FindFirst() then
+            exit(true);
+        Incidencia.SetRange("Es Peticion");
+        if Incidencia.FindFirst() then
+            exit(true);
+        Clear(Incidencia);
+        exit(false);
+    end;
+
+    local procedure ReconstruirWorkDescriptionOrden(DescripcionNueva: Text; JsonBitacora: JsonArray): Text
+    var
+        JsonToken: JsonToken;
+        JsonLinea: JsonObject;
+        i: Integer;
+        LineaBitacora: Text;
+        FechaTxt: Text;
+        UsuarioTxt: Text;
+        ComentarioTxt: Text;
+        Resultado: Text;
+        Sep: Text;
+    begin
+        Sep := NuevaLineaTexto();
+        Resultado := DescripcionNueva;
+        for i := 0 to JsonBitacora.Count() - 1 do begin
+            JsonBitacora.Get(i, JsonToken);
+            if not JsonToken.IsObject() then
+                continue;
+            JsonLinea := JsonToken.AsObject();
+            FechaTxt := '';
+            UsuarioTxt := '';
+            ComentarioTxt := '';
+            if JsonLinea.Get('fecha', JsonToken) then
+                FechaTxt := JsonToken.AsValue().AsText();
+            if JsonLinea.Get('usuario', JsonToken) then
+                UsuarioTxt := JsonToken.AsValue().AsText();
+            if JsonLinea.Get('texto', JsonToken) then
+                ComentarioTxt := JsonToken.AsValue().AsText();
+            LineaBitacora := PrefijoLineaBitacoraOrden() + ' ' + FechaTxt + ' | ' + UsuarioTxt + ' | ' + ComentarioTxt;
+            if Resultado <> '' then
+                Resultado += Sep;
+            Resultado += LineaBitacora;
+        end;
+        exit(Resultado);
+    end;
+
+    local procedure AplicarDescripcionAmpliadaOrden(var Incidencia: Record Incidencias; DescripcionNueva: Text)
+    var
+        TextoActual: Text;
+        JsonBitacora: JsonArray;
+        DescripcionLimpia: Text;
+    begin
+        TextoActual := Incidencia.GetWorkDescription();
+        SepararDescripcionYBitacoraOrden(TextoActual, DescripcionLimpia, JsonBitacora);
+        Incidencia.SetWorkDescription(ReconstruirWorkDescriptionOrden(DescripcionNueva, JsonBitacora));
+    end;
+
+    local procedure AgregarBitacoraOrdenIncidencia(var Incidencia: Record Incidencias; UsuarioNombre: Text; TextoBitacora: Text)
+    var
+        TextoActual: Text;
+        LineaNueva: Text;
+        Sep: Text;
+    begin
+        if DelChr(TextoBitacora, '<>', ' ') = '' then
+            exit;
+        Sep := NuevaLineaTexto();
+        TextoActual := Incidencia.GetWorkDescription();
+        LineaNueva := FormatearLineaBitacoraOrden(UsuarioNombre, TextoBitacora);
+        if TextoActual <> '' then
+            TextoActual += Sep;
+        TextoActual += LineaNueva;
+        Incidencia.SetWorkDescription(TextoActual);
     end;
 
     /// <summary>
@@ -5601,6 +5921,7 @@ codeunit 7001148 GTask
         JsonOut: JsonObject;
         JsonOrden: JsonObject;
         JsonLineasOut: JsonArray;
+        JsonAdjuntos: JsonArray;
         JsonLineaFull: JsonObject;
         JsonToken: JsonToken;
         JsonLineasToken: JsonToken;
@@ -5609,6 +5930,7 @@ codeunit 7001148 GTask
         JsonLineOut: JsonObject;
         Usuario: Record UsuariosGtask;
         TimeSheetHeader: Record "Time Sheet Header";
+        IncidenciaDetalle: Record Incidencias;
         UserTask: Record "User Task";
         IdGtask: Text;
         Vista: Text;
@@ -5620,6 +5942,11 @@ codeunit 7001148 GTask
         ResultText: Text;
         NombreLinea: Text;
         CantidadLinea: Decimal;
+        DescripcionOrden: Text;
+        OrdenFinalizada: Boolean;
+        JsonBitacora: JsonArray;
+        DescripcionAmpliada: Text;
+        TextoWorkDesc: Text;
     begin
         if (JsonText = '') or not JsonIn.ReadFrom(JsonText) then
             Error('JSON inválido o vacío');
@@ -5639,7 +5966,7 @@ codeunit 7001148 GTask
             Error('No se ha encontrado el usuario GTask %1.', IdGtask);
         if not TimeSheetHeader.Get(NoParte) then
             Error('No existe el parte de trabajo %1.', NoParte);
-        if not UserTask.Get(TimeSheetHeader.Tarea) then
+        if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
             Error('La orden no tiene tarea vinculada.');
 
         EsAsignado := UserTask."Assigned To" = Usuario."Id Usuario";
@@ -5654,17 +5981,35 @@ codeunit 7001148 GTask
 
         Clear(JsonLineaFull);
         AgregarOrdenOperarioJson(TimeSheetHeader, UserTask, EsAsignado, EsSupervisorOrden, JsonLineaFull);
+        OrdenFinalizada := LineasOrdenFinalizadas(TimeSheetHeader."No.");
+        Clear(JsonBitacora);
+        DescripcionAmpliada := '';
+        if IncidenciaPeticionDesdeParte(TimeSheetHeader."No.", IncidenciaDetalle) then begin
+            TextoWorkDesc := IncidenciaDetalle.GetWorkDescription();
+            SepararDescripcionYBitacoraOrden(TextoWorkDesc, DescripcionAmpliada, JsonBitacora);
+            if DescripcionAmpliada = '' then
+                DescripcionAmpliada := IncidenciaDetalle."Descripción";
+        end;
+        if IncidenciaDetalle."No." <> '' then
+            DescripcionOrden := DescripcionOrdenDesdeIncidencia(IncidenciaDetalle, TimeSheetHeader.Description)
+        else
+            DescripcionOrden := TimeSheetHeader.Description;
+        if DescripcionAmpliada <> '' then
+            DescripcionOrden := DescripcionAmpliada;
 
         Clear(JsonOrden);
         JsonOrden.Add('no', TimeSheetHeader."No.");
         JsonOrden.Add('idQr', 'OT-' + TimeSheetHeader."No.");
-        JsonOrden.Add('descripcion', TimeSheetHeader.Description);
+        JsonOrden.Add('descripcion', DescripcionOrden);
+        if DescripcionAmpliada <> '' then
+            JsonOrden.Add('descripcionAmpliada', DescripcionAmpliada);
         JsonOrden.Add('direccion', TimeSheetHeader."Dirección");
         JsonOrden.Add('estado', Format(TimeSheetHeader.Estado));
         JsonOrden.Add('tipo', Format(TimeSheetHeader.Tipo));
         JsonOrden.Add('cliente', TimeSheetHeader.Cliente);
         JsonOrden.Add('nombreCliente', TimeSheetHeader."Nombre Cliente");
         JsonOrden.Add('firmaFirmada', FirmaTecnicoTiene(TimeSheetHeader));
+        JsonOrden.Add('finalizada', OrdenFinalizada);
         if TimeSheetHeader."Fecha Firma Tecnico" <> 0DT then
             JsonOrden.Add('fechaFirmaTecnico', Format(TimeSheetHeader."Fecha Firma Tecnico", 0, 9));
 
@@ -5672,8 +6017,18 @@ codeunit 7001148 GTask
             JsonOrden.Add('recurso', JsonToken.AsValue().AsText());
         if JsonLineaFull.Get('descripcionPeticion', JsonToken) then
             JsonOrden.Add('descripcionPeticion', JsonToken.AsValue().AsText());
+        if JsonLineaFull.Get('workDescription', JsonToken) then
+            JsonOrden.Add('textoDosier', JsonToken.AsValue().AsText());
         if JsonLineaFull.Get('importe', JsonToken) then
             JsonOrden.Add('importe', JsonToken.AsValue().AsDecimal());
+
+        Clear(JsonAdjuntos);
+        if IncidenciaDetalle."No." <> '' then begin
+            if IncidenciaDetalle."Es Peticion" then
+                JsonOrden.Add('incidenciaPeticion', IncidenciaDetalle."No.");
+            JsonOrden.Add('dosier', IncidenciaDetalle."No.");
+            AgregarMediosDosierOrdenJson(IncidenciaDetalle, JsonAdjuntos);
+        end;
 
         Clear(JsonLineasOut);
         if JsonLineaFull.Get('lineas', JsonLineasToken) then begin
@@ -5684,6 +6039,8 @@ codeunit 7001148 GTask
                 Clear(JsonLineOut);
                 NombreLinea := '';
                 CantidadLinea := 0;
+                if JsonLineIn.Get('linea', JsonToken) then
+                    JsonLineOut.Add('linea', JsonToken.AsValue().AsInteger());
                 if JsonLineIn.Get('codigo', JsonToken) then
                     JsonLineOut.Add('codigo', JsonToken.AsValue().AsText());
                 if JsonLineIn.Get('nombre', JsonToken) then begin
@@ -5695,6 +6052,8 @@ codeunit 7001148 GTask
                     CantidadLinea := JsonToken.AsValue().AsDecimal();
                     JsonLineOut.Add('cantidad', CantidadLinea);
                 end;
+                if JsonLineIn.Get('unidad', JsonToken) then
+                    JsonLineOut.Add('unidad', JsonToken.AsValue().AsText());
                 if JsonLineIn.Get('precio', JsonToken) then
                     JsonLineOut.Add('precio', JsonToken.AsValue().AsDecimal());
                 if JsonLineIn.Get('importe', JsonToken) then
@@ -5705,13 +6064,192 @@ codeunit 7001148 GTask
 
         Clear(JsonOut);
         JsonOut.Add('success', true);
-        JsonOut.Add('puedeValorar', EsSupervisorOrden and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto));
-        JsonOut.Add('puedeFirmar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not FirmaTecnicoTiene(TimeSheetHeader));
+        JsonOut.Add('finalizada', OrdenFinalizada);
+        JsonOut.Add('puedeEditar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada);
+        JsonOut.Add('puedeFinalizar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada);
+        JsonOut.Add('puedeValorar', EsSupervisorOrden and OrdenFinalizada and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto));
+        JsonOut.Add('puedeFirmar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada and not FirmaTecnicoTiene(TimeSheetHeader));
         JsonOut.Add('esSupervisor', EsSupervisorOrden);
         JsonOut.Add('orden', JsonOrden.AsToken());
         JsonOut.Add('lineas', JsonLineasOut.AsToken());
+        JsonOut.Add('adjuntos', JsonAdjuntos.AsToken());
+        JsonOut.Add('bitacora', JsonBitacora.AsToken());
         JsonOut.WriteTo(ResultText);
         exit(ResultText);
+    end;
+
+    local procedure AgregarMediosDosierOrdenJson(Incidencia: Record Incidencias; var JsonLista: JsonArray)
+    var
+        Imagenes: Record "Imagenes Orden fijación";
+        Doc: Record "Document Attachment";
+        JsonMedio: JsonObject;
+        Contenido: Text;
+    begin
+        Clear(JsonLista);
+        Imagenes.SetRange("Nº Orden", Incidencia."Nº Orden");
+        Imagenes.SetRange("Es Incidencia", true);
+        if Imagenes.FindSet() then
+            repeat
+                Clear(JsonMedio);
+                JsonMedio.Add('tipo', 'image');
+                JsonMedio.Add('nombre', Imagenes.Nombre);
+                JsonMedio.Add('url', Imagenes.Url);
+                JsonLista.Add(JsonMedio.AsToken());
+            until Imagenes.Next() = 0;
+
+        Doc.SetRange("Table ID", Database::Incidencias);
+        Doc.SetRange("No.", Incidencia."No.");
+        if Doc.FindSet() then
+            repeat
+                Clear(JsonMedio);
+                JsonMedio.Add('tipo', 'document');
+                JsonMedio.Add('nombre', Doc."File Name");
+                JsonMedio.Add('extension', LowerCase(Doc."File Extension"));
+                Contenido := DocumentAttachmentToBase64Local(Doc);
+                if Contenido <> '' then
+                    JsonMedio.Add('contenido', Contenido);
+                JsonLista.Add(JsonMedio.AsToken());
+            until Doc.Next() = 0;
+    end;
+
+    /// <summary>
+    /// Actualiza las cantidades de una orden y, opcionalmente, la finaliza para que la valore el supervisor.
+    /// JSON: {"idGtask":"...","no_parte":"...","finalizar":true|false,
+    ///        "descripcion_ampliada":"...","bitacora_nueva":"...",
+    ///        "lineas":[{"linea":10000,"cantidad":2},...]}.
+    /// </summary>
+    [ServiceEnabled]
+    procedure ActualizarOrdenTrabajo(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonOut: JsonObject;
+        JsonToken: JsonToken;
+        JsonLineToken: JsonToken;
+        JsonLine: JsonObject;
+        JsonLineas: JsonArray;
+        Usuario: Record UsuariosGtask;
+        TimeSheetHeader: Record "Time Sheet Header";
+        TimeSheetLine: Record "Time Sheet Line";
+        UserTask: Record "User Task";
+        IncidenciaPeticion: Record Incidencias;
+        IdGtask: Text;
+        NoParte: Code[20];
+        NumeroLinea: Integer;
+        Cantidad: Decimal;
+        Finalizar: Boolean;
+        DescripcionAmpliada: Text;
+        BitacoraNueva: Text;
+        NombreUsuario: Text;
+        i: Integer;
+        ResultText: Text;
+    begin
+        if (JsonText = '') or not JsonIn.ReadFrom(JsonText) then
+            Error('JSON inválido o vacío');
+
+        if JsonIn.Get('idGtask', JsonToken) then
+            IdGtask := JsonToken.AsValue().AsText();
+        if JsonIn.Get('no_parte', JsonToken) then
+            NoParte := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoParte));
+        if (NoParte = '') and JsonIn.Get('no', JsonToken) then
+            NoParte := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoParte));
+        if JsonIn.Get('finalizar', JsonToken) then
+            Finalizar := JsonToken.AsValue().AsBoolean();
+
+        if (IdGtask = '') or (NoParte = '') then
+            Error('Faltan idGtask o número de parte.');
+        if not BuscarUsuarioGtaskOperario(IdGtask, Usuario) then
+            Error('No se ha encontrado el usuario GTask %1.', IdGtask);
+        if not TimeSheetHeader.Get(NoParte) then
+            Error('No existe el parte de trabajo %1.', NoParte);
+        if TimeSheetHeader.Estado <> TimeSheetHeader.Estado::Abierto then
+            Error('Solo se puede editar una orden abierta.');
+        if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
+            Error('La orden no tiene tarea vinculada.');
+        if UserTask."Assigned To" <> Usuario."Id Usuario" then
+            Error('Solo el técnico asignado puede editar la orden.');
+        if LineasOrdenFinalizadas(NoParte) then
+            Error('La orden ya está finalizada y no se puede modificar.');
+        if not JsonIn.Get('lineas', JsonToken) or not JsonToken.IsArray() then
+            Error('No se han recibido las líneas de la orden.');
+
+        JsonLineas := JsonToken.AsArray();
+        for i := 0 to JsonLineas.Count() - 1 do begin
+            JsonLineas.Get(i, JsonLineToken);
+            if not JsonLineToken.IsObject() then
+                Error('La línea %1 no es válida.', i + 1);
+            JsonLine := JsonLineToken.AsObject();
+            NumeroLinea := 0;
+            Cantidad := 0;
+            if JsonLine.Get('linea', JsonToken) then
+                NumeroLinea := JsonToken.AsValue().AsInteger();
+            if JsonLine.Get('cantidad', JsonToken) then
+                Cantidad := JsonToken.AsValue().AsDecimal();
+            if NumeroLinea = 0 then
+                Error('Falta el número de la línea %1.', i + 1);
+            if Cantidad < 0 then
+                Error('La cantidad de la línea %1 no puede ser negativa.', NumeroLinea);
+            if not TimeSheetLine.Get(NoParte, NumeroLinea) then
+                Error('No existe la línea %1 en la orden %2.', NumeroLinea, NoParte);
+            if TimeSheetLine.Finalizada then
+                Error('La línea %1 ya está finalizada.', NumeroLinea);
+            TimeSheetLine.Validate(Cantidad, Cantidad);
+            TimeSheetLine.Modify(true);
+        end;
+
+        Clear(IncidenciaPeticion);
+        if IncidenciaPeticionDesdeParte(NoParte, IncidenciaPeticion) then begin
+            if JsonIn.Get('descripcion_ampliada', JsonToken) then begin
+                DescripcionAmpliada := JsonToken.AsValue().AsText();
+                if DelChr(DescripcionAmpliada, '<>', ' ') <> '' then
+                    AplicarDescripcionAmpliadaOrden(IncidenciaPeticion, DescripcionAmpliada);
+            end;
+            if JsonIn.Get('bitacora_nueva', JsonToken) then begin
+                BitacoraNueva := JsonToken.AsValue().AsText();
+                if DelChr(BitacoraNueva, '<>', ' ') <> '' then begin
+                    NombreUsuario := CopyStr(Usuario.Nombre + ' ' + Usuario.Apellido, 1, 100);
+                    if DelChr(NombreUsuario, '<>', ' ') = '' then
+                        NombreUsuario := CopyStr(Usuario."Id Gtask", 1, 100);
+                    AgregarBitacoraOrdenIncidencia(IncidenciaPeticion, NombreUsuario, BitacoraNueva);
+                end;
+            end;
+        end;
+
+        if Finalizar then begin
+            TimeSheetLine.Reset();
+            TimeSheetLine.SetRange("Time Sheet No.", NoParte);
+            if not TimeSheetLine.FindSet(true) then
+                Error('La orden no tiene líneas para finalizar.');
+            repeat
+                TimeSheetLine.Finalizada := true;
+                TimeSheetLine.Modify(false);
+            until TimeSheetLine.Next() = 0;
+        end;
+
+        Clear(JsonOut);
+        JsonOut.Add('success', true);
+        JsonOut.Add('ok', true);
+        JsonOut.Add('no_parte', NoParte);
+        JsonOut.Add('finalizada', LineasOrdenFinalizadas(NoParte));
+        if Finalizar then
+            JsonOut.Add('mensaje', 'Orden finalizada y pendiente de valoración.')
+        else
+            JsonOut.Add('mensaje', 'Cambios guardados.');
+        JsonOut.WriteTo(ResultText);
+        exit(ResultText);
+    end;
+
+    local procedure LineasOrdenFinalizadas(NoParte: Code[20]): Boolean
+    var
+        TimeSheetLine: Record "Time Sheet Line";
+    begin
+        TimeSheetLine.SetRange("Time Sheet No.", NoParte);
+        if not TimeSheetLine.FindSet() then
+            exit(false);
+        repeat
+            if not TimeSheetLine.Finalizada then
+                exit(false);
+        until TimeSheetLine.Next() = 0;
+        exit(true);
     end;
 
     /// <summary>
@@ -5755,7 +6293,7 @@ codeunit 7001148 GTask
             Error('No existe el parte de trabajo %1.', NoParte);
         if TimeSheetHeader.Estado <> TimeSheetHeader.Estado::Abierto then
             Error('Solo se puede firmar una orden abierta.');
-        if not UserTask.Get(TimeSheetHeader.Tarea) then
+        if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
             Error('La orden no tiene tarea vinculada.');
         if UserTask."Assigned To" <> Usuario."Id Usuario" then
             Error('Solo el técnico asignado puede firmar la orden.');
@@ -5771,6 +6309,24 @@ codeunit 7001148 GTask
         JsonOut.Add('firmaFirmada', true);
         JsonOut.WriteTo(ResultText);
         exit(ResultText);
+    end;
+
+    local procedure ResolverTareaVinculadaParte(var TimeSheetHeader: Record "Time Sheet Header"; var UserTask: Record "User Task"): Boolean
+    var
+        Incidencia: Record Incidencias;
+    begin
+        if (TimeSheetHeader.Tarea <> 0) and UserTask.Get(TimeSheetHeader.Tarea) then
+            exit(true);
+
+        Incidencia.SetRange("Parte Trabajo", TimeSheetHeader."No.");
+        if not Incidencia.FindFirst() then
+            exit(false);
+        if not BuscarTareaDeIncidencia(Incidencia, UserTask) then
+            exit(false);
+
+        TimeSheetHeader.Tarea := UserTask.ID;
+        TimeSheetHeader.Modify(true);
+        exit(true);
     end;
 
     local procedure FirmaTecnicoTiene(TimeSheetHeader: Record "Time Sheet Header"): Boolean
@@ -5892,11 +6448,11 @@ codeunit 7001148 GTask
         Incidencias: Record Incidencias;
         JsonLineas: JsonArray;
         ImporteTotal: Decimal;
+        DescripcionTxt: Text;
     begin
         UserTask.CalcFields("Assigned To User Name", "Supervisor User Name");
         JsonLinea.Add('no', TimeSheetHeader."No.");
         JsonLinea.Add('idQr', 'OT-' + TimeSheetHeader."No.");
-        JsonLinea.Add('descripcion', TimeSheetHeader.Description);
         JsonLinea.Add('cliente', TimeSheetHeader.Cliente);
         JsonLinea.Add('nombreCliente', TimeSheetHeader."Nombre Cliente");
         JsonLinea.Add('direccion', TimeSheetHeader."Dirección");
@@ -5924,18 +6480,21 @@ codeunit 7001148 GTask
                 Clear(Incidencias);
         end;
         if Incidencias."No." <> '' then begin
+            DescripcionTxt := DescripcionOrdenDesdeIncidencia(Incidencias, TimeSheetHeader.Description);
             JsonLinea.Add('peticion', Incidencias."No.");
             JsonLinea.Add('descripcionPeticion', Incidencias."Descripción");
             JsonLinea.Add('recurso', Incidencias.Recurso);
             JsonLinea.Add('tipoElemento', Format(Incidencias."Tipo Elemento"));
             JsonLinea.Add('workDescription', Incidencias.GetWorkDescription());
         end else begin
+            DescripcionTxt := TimeSheetHeader.Description;
             JsonLinea.Add('peticion', '');
             JsonLinea.Add('descripcionPeticion', '');
             JsonLinea.Add('recurso', '');
             JsonLinea.Add('tipoElemento', '');
             JsonLinea.Add('workDescription', '');
         end;
+        JsonLinea.Add('descripcion', DescripcionTxt);
 
         AgregarLineasOrdenOperarioJson(TimeSheetHeader."No.", EsSupervisorOrden, JsonLineas, ImporteTotal);
         JsonLinea.Add('lineas', JsonLineas.AsToken());
@@ -7761,8 +8320,10 @@ codeunit 7001148 GTask
         OrdenFijacion: Record "Orden fijación";
         FileManager: Codeunit "File Management";
         Docuname2: Text;
+        ColaGtaskEstado: Codeunit ColaGtaskEstado;
 
     begin
+        ColaGtaskEstado.SetSuprimirEncolado(true);
         JsonArray.ReadFrom(JsonText);
         foreach JsonToken in JsonArray do begin
             JsonTarea := JsonToken.AsObject();
@@ -7778,9 +8339,6 @@ codeunit 7001148 GTask
                     IdTarea := JsonCampo.AsValue().AsText();
 
                     If Tareas.Get(Id) then begin
-                        If Tareas."Fecha Cambio" = 0DT Then Tareas."Fecha Cambio" := CurrentDateTime;
-                        If Tareas."Fecha Comunicado Cambio" = 0DT Then Tareas."Fecha Comunicado Cambio" := CurrentDateTime;
-                        If Tareas."Fecha Comunicado Cambio" >= Tareas."Fecha Cambio" then begin
                             JsonTarea.Get('state', JsonCampo);
                             case JsonCampo.AsValue().AsText() of
                                 'PENDING':
@@ -7829,7 +8387,6 @@ codeunit 7001148 GTask
                             end;
                             commit;
 
-                        end;
                     end; //else
                          //If Id <> 0 Then DeleteTarea(IdTarea);
                 end else
@@ -7949,6 +8506,7 @@ codeunit 7001148 GTask
                 END;
             end;
         end;
+        ColaGtaskEstado.SetSuprimirEncolado(false);
         exit('OK');
     end;
 
@@ -8441,6 +8999,7 @@ codeunit 7001148 GTask
                     If UserGtaskMalla.FindFirst() then begin
                         Tareas.Estado := Tareas.Estado::Finalizado;
                         Tareas."Assigned To" := UserGtaskMalla."Id Usuario";
+                        Tareas."Completed DateTime" := CurrentDateTime;
                         Tareas."Fecha Comunicado Cambio" := CurrentDateTime;
                         Tareas."Fecha Cambio" := DaTi2Variant(Calcdate('-1D', Today), Time);
                         Tareas.Modify(false);
@@ -9645,6 +10204,10 @@ codeunit 7001148 GTask
         JsonFormater.WriteStringProperty('user_follow', Incidencias.ID_UsuarioGtask(Incidencias."Usuario Seguimiento"));
         JsonFormater.WriteStringProperty('user_follow_name', Incidencias.NombreUsuario(Incidencias."Usuario Seguimiento"));
         JsonFormater.WriteStringProperty('comunicado_por_emt', Incidencias."Comunicado por EMT");
+        if Incidencias."Dosier Origen" <> '' then begin
+            JsonFormater.WriteStringProperty('dosier_origen', Incidencias."Dosier Origen");
+            JsonFormater.WriteStringProperty('url_dosiers', StrSubstNo('https://dosiers.malla.es/?codigo=%1', Incidencias."Dosier Origen"));
+        end;
         //JsonFormater.WriteStringProperty('id_task', Incidencias."ID Tarea Gtask");
         //Añadir geplocañlización PuntoX yPuntoY del emplazamiento o recurso
         If Incidencias."Tipo Elemento" = Incidencias."Tipo Elemento"::Recurso then begin
@@ -11679,27 +12242,42 @@ codeunit 7001148 GTask
     end;
 
     procedure CopiarLineasPlantillaParte(ParteDestino: Code[20]; PlantillaNo: Code[20])
+    begin
+        CopiarLineasPlantillaParte(ParteDestino, PlantillaNo, false);
+    end;
+
+    procedure CopiarLineasPlantillaParte(ParteDestino: Code[20]; PlantillaNo: Code[20]; ReemplazarLineasExistentes: Boolean)
     var
         LineSrc: Record "Time Sheet Line";
         LineDst: Record "Time Sheet Line";
         NextLineNo: Integer;
         PlantillaHdr: Record "Time Sheet Header";
     begin
-        if (ParteDestino = '') or (PlantillaNo = '') then
-            exit;
+        if ParteDestino = '' then
+            Error('No se ha indicado el parte de trabajo de destino.');
+        if PlantillaNo = '' then
+            Error('No se ha configurado una plantilla para este tipo de soporte.');
         if not PlantillaHdr.Get(PlantillaNo) then
-            exit;
+            Error('No existe la plantilla de parte %1.', PlantillaNo);
         if not PlantillaHdr."Es Plantilla" then
-            exit;
-
-        LineDst.SetRange("Time Sheet No.", ParteDestino);
-        LineDst.DeleteAll();
-        if LineDst.FindLast() then
-            NextLineNo := LineDst."Line No."
-        else
-            NextLineNo := 0;
+            Error('El parte %1 no está marcado como plantilla.', PlantillaNo);
 
         LineSrc.SetRange("Time Sheet No.", PlantillaNo);
+        if LineSrc.IsEmpty() then
+            Error('La plantilla %1 no contiene líneas.', PlantillaNo);
+
+        LineDst.SetRange("Time Sheet No.", ParteDestino);
+        if not LineDst.IsEmpty() then begin
+            if not ReemplazarLineasExistentes then
+                exit;
+            LineDst.DeleteAll(true);
+            NextLineNo := 0;
+        end else
+            if LineDst.FindLast() then
+                NextLineNo := LineDst."Line No."
+            else
+                NextLineNo := 0;
+
         if LineSrc.FindSet() then
             repeat
                 NextLineNo += 10000;
@@ -11812,19 +12390,28 @@ codeunit 7001148 GTask
         PlantillaNo: Code[20];
         Employee: Record Employee;
         UsuariosGtask: Record UsuariosGtask;
+        DescripcionParte: Text;
     begin
         if Incidencia."No." = '' then
             exit;
 
         if Incidencia."Parte Trabajo" <> '' then begin
-            if Parte.Get(Incidencia."Parte Trabajo") then
+            if Parte.Get(Incidencia."Parte Trabajo") then begin
+                DescripcionParte := DescripcionOrdenDesdeIncidencia(Incidencia, Parte.Description);
+                if (DescripcionParte <> '') and (Parte.Description <> CopyStr(DescripcionParte, 1, MaxStrLen(Parte.Description))) then begin
+                    Parte.Description := CopyStr(DescripcionParte, 1, MaxStrLen(Parte.Description));
+                    Parte.Modify(true);
+                end;
                 AplicarPlantillaParte(Parte, Incidencia);
+            end;
             exit;
         end;
         If Parte.Get(Incidencia."No.") Then Parte.Delete;
         Parte.Init();
         Parte."No." := Incidencia."No.";
         Parte.Validate(Tipo, TipoParte);
+        DescripcionParte := DescripcionOrdenDesdeIncidencia(Incidencia, '');
+        Parte.Description := CopyStr(DescripcionParte, 1, MaxStrLen(Parte.Description));
         BuscarUsuarioCreadorParte(UsuariosGtask);
         UsuariosGtask.TestField("Empleado");
         Employee.Get(UsuariosGtask."Empleado");
@@ -11840,16 +12427,20 @@ codeunit 7001148 GTask
         Incidencia."Parte Trabajo" := Parte."No.";
         Incidencia.Modify(true);
 
+        // La plantilla es opcional: un recurso sin emplazamiento también debe poder generar su orden.
         if Emplaz."Nº Emplazamiento" = '' then
             exit;
 
+        if Incidencia.Empresa <> '' then
+            Resource.ChangeCompany(Incidencia.Empresa);
         if Incidencia."Tipo Elemento" = Incidencia."Tipo Elemento"::Recurso then
             if Resource.Get(Incidencia.Recurso) then
                 TipoRecurso := Resource."Tipo Recurso";
         PlantillaNo := ResolverPlantillaParte(TipoRecurso, Emplaz."Tipo Emplazamiento");
         If Incidencia.Plantilla <> '' Then PlantillaNo := Incidencia.Plantilla;
-        if PlantillaNo <> '' then
-            CopiarLineasPlantillaParte(Parte."No.", PlantillaNo);
+        if PlantillaNo = '' then
+            exit;
+        CopiarLineasPlantillaParte(Parte."No.", PlantillaNo);
     end;
 
     local procedure ObtenerEmplazamientoDesdeIncidencia(Incidencia: Record Incidencias; var Emplaz: Record Emplazamientos; var TipoRecurso: Code[20]): Boolean
@@ -11857,6 +12448,10 @@ codeunit 7001148 GTask
         Resource: Record Resource;
     begin
         TipoRecurso := '';
+        if Incidencia.Empresa <> '' then begin
+            Resource.ChangeCompany(Incidencia.Empresa);
+            Emplaz.ChangeCompany(Incidencia.Empresa);
+        end;
         if Incidencia."Tipo Elemento" = Incidencia."Tipo Elemento"::Parada then
             exit(Emplaz.Get(Emplaz."Tipo Emplazamiento"::Opis, Incidencia.Recurso));
 
@@ -11892,6 +12487,8 @@ codeunit 7001148 GTask
         Fecha: Date;
     begin
         if Incidencia.Estado <> Incidencia.Estado::Cerrada then
+            exit;
+        if Incidencia."Dosier Origen" <> '' then
             exit;
         if Incidencia."SubTipo Incidencia" <> Incidencia."SubTipo Incidencia"::Mantenimiento then
             exit;
@@ -12049,12 +12646,10 @@ codeunit 7001148 GTask
         end;
     end;
 
-    procedure ProcesarMantenimientosVencidos(): Integer
+    procedure ProcesarMantenimientosVencidosEmplazamientos(): Integer
     var
         Emplaz: Record Emplazamientos;
         Contador: Integer;
-        NoIncidencia: Code[20];
-        Recursos: Record Resource;
     begin
         Emplaz.SetFilter("Fecha Próximo Mantenimiento", '<=%1&<>%2', WorkDate(), 0D);
         Emplaz.SetRange("Bajo Mantenimiento", false);
@@ -12064,21 +12659,29 @@ codeunit 7001148 GTask
                     Emplaz."Bajo Mantenimiento" := true;
                     Emplaz.Modify(false);
                 end else begin
-                    NoIncidencia := CrearIncidenciaMantenimientoEmplazamiento(Emplaz);
-                    if NoIncidencia <> '' then
+                    if CrearUserTaskCrearDosierEmplazamiento(Emplaz) then
                         Contador += 1;
                 end;
             until Emplaz.Next() = 0;
+        if Contador > 0 then
+            Commit();
+        exit(Contador);
+    end;
+
+    procedure ProcesarMantenimientosVencidosRecursos(): Integer
+    var
+        Recursos: Record Resource;
+        Contador: Integer;
+    begin
         Recursos.SetFilter("Fecha Próximo Mantenimiento", '<=%1&<>%2', WorkDate(), 0D);
         Recursos.SetRange("Bajo Mantenimiento", false);
         if Recursos.FindSet() then
             repeat
                 if MantenimientoPendienteRecurso(Recursos."No.") then begin
-                    Emplaz."Bajo Mantenimiento" := true;
-                    Emplaz.Modify(false);
+                    Recursos."Bajo Mantenimiento" := true;
+                    Recursos.Modify(false);
                 end else begin
-                    NoIncidencia := CrearIncidenciaMantenimientoRecurso(Recursos, 'Mantenimiento pendiente de recurso ' + Recursos.Name, false);
-                    if NoIncidencia <> '' then
+                    if CrearUserTaskCrearDosierRecurso(Recursos) then
                         Contador += 1;
                 end;
             until Recursos.Next() = 0;
@@ -12087,9 +12690,14 @@ codeunit 7001148 GTask
         exit(Contador);
     end;
 
+    procedure ProcesarMantenimientosVencidos(): Integer
+    begin
+        exit(ProcesarMantenimientosVencidosEmplazamientos() + ProcesarMantenimientosVencidosRecursos());
+    end;
+
     procedure ProcesarMantenimientosVencidosOpis(): Integer
     begin
-        exit(ProcesarMantenimientosVencidos());
+        exit(ProcesarMantenimientosVencidosEmplazamientos());
     end;
 
     procedure MantenimientoPendienteEmplazamiento(Emplaz: Record Emplazamientos): Boolean
@@ -12478,6 +13086,7 @@ codeunit 7001148 GTask
             Incidencia.Id_Tarea := UserTask.ID;
             Incidencia.Modify(true);
         end;
+        EnlazarParteOrdenOperario(Incidencia);
         Commit();
         PublicarIdQrOrdenEnGtask(UserTask);
     end;
@@ -12507,6 +13116,7 @@ codeunit 7001148 GTask
         if CompanyInfo."Url Task" = '' then
             exit;
         JsonObj.Add('IdQr', UserTask.IdQr);
+        JsonObj.Add('bc', true);
         JsonObj.WriteTo(Json);
         RestApi.RestApiToken(CompanyInfo."Url Task" + 'task/' + UserTask.Id_Tarea, Token(), RequestType::put, Json);
     end;
@@ -12934,10 +13544,20 @@ codeunit 7001148 GTask
                 exit(DetalleDosier(JsonText));
             'postadjuntodosier':
                 exit(PostAdjuntoDosier(JsonText));
+            'postactualizardosier':
+                exit(PostActualizarDosier(JsonText));
+            'postactualizarimagendosier':
+                exit(PostActualizarImagenDosier(JsonText));
+            'posteliminaradjuntodosier':
+                exit(PostEliminarAdjuntoDosier(JsonText));
             'permisosdosier':
                 exit(PermisosDosier(JsonText));
             'postcrearordendosier':
                 exit(PostCrearOrdenDosier(JsonText));
+            'postcrearincidenciadesdedosier':
+                exit(PostCrearIncidenciaDesdeDosier(JsonText));
+            'consultartareacreardosier':
+                exit(ConsultarTareaCrearDosier(JsonText));
             'postcrearordenmantenimiento':
                 exit(PostCrearOrdenMantenimiento(JsonText));
             'postactualizarmantenimiento':
@@ -13055,6 +13675,7 @@ codeunit 7001148 GTask
                 JsonLinea.Add('periodicidad', PeriodicidadTxt);
                 TiposRecursoTxt := EmplCu.ObtenerTiposRecursoEmplazamiento(Emplaz."Nº Emplazamiento");
                 JsonLinea.Add('tipos_recurso', TiposRecursoTxt);
+                JsonLinea.Add('id_user_task', IdUserTaskCrearDosierAbierta(Emplaz.RecordId));
                 JsonArray.Add(JsonLinea);
             until Emplaz.Next() = 0;
 
@@ -13145,6 +13766,7 @@ codeunit 7001148 GTask
                 JsonLinea.Add('bajo_mantenimiento', BajoMto);
                 JsonLinea.Add('ultimo_mantenimiento', UltimoMto);
                 JsonLinea.Add('periodicidad', PeriodicidadTxt);
+                JsonLinea.Add('id_user_task', IdUserTaskCrearDosierAbierta(Resource.RecordId));
                 JsonArray.Add(JsonLinea);
             until Resource.Next() = 0;
 
@@ -13510,6 +14132,263 @@ codeunit 7001148 GTask
         exit(Txt);
     end;
 
+    procedure TipoTareaCrearDosier(): Text
+    begin
+        exit('CREAR DOSIER');
+    end;
+
+    local procedure ExisteTareaCrearDosierAbierta(IdRegistro: RecordId): Boolean
+    begin
+        exit(IdUserTaskCrearDosierAbierta(IdRegistro) <> 0);
+    end;
+
+    local procedure IdUserTaskCrearDosierAbierta(IdRegistro: RecordId): Integer
+    var
+        UserTask: Record "User Task";
+    begin
+        if IdRegistro.TableNo = 0 then
+            exit(0);
+        UserTask.Reset();
+        UserTask.SetRange(Id_record, IdRegistro);
+        UserTask.SetRange(TipoTarea, TipoTareaCrearDosier());
+        UserTask.SetFilter(Estado, '%1|%2', UserTask.Estado::Pendiente, UserTask.Estado::"En Proceso");
+        if UserTask.FindFirst() then
+            exit(UserTask.ID);
+        exit(0);
+    end;
+
+    local procedure DosierExisteParaTarea(IdTareaBC: Integer): Boolean
+    var
+        Incidencia: Record Incidencias;
+    begin
+        if IdTareaBC = 0 then
+            exit(false);
+        Incidencia.SetRange(Id_Tarea, IdTareaBC);
+        Incidencia.SetRange("Tipo Intervención", Incidencia."Tipo Intervención"::Dosier);
+        exit(not Incidencia.IsEmpty());
+    end;
+
+    local procedure UserTaskCoincideElementoDosier(var UserTask: Record "User Task"; TipoTxt: Text; Codigo: Code[20]): Boolean
+    var
+        Resource: Record Resource;
+        Emplaz: Record Emplazamientos;
+        RecId: RecordId;
+    begin
+        RecId := UserTask.Id_record;
+        if RecId.TableNo = 0 then
+            exit(false);
+        if LowerCase(TipoTxt) = 'recurso' then begin
+            if RecId.TableNo <> Database::Resource then
+                exit(false);
+            if not Resource.Get(RecId) then
+                exit(false);
+            exit(Resource."No." = Codigo);
+        end;
+        if RecId.TableNo <> Database::Emplazamientos then
+            exit(false);
+        if not Emplaz.Get(RecId) then
+            exit(false);
+        exit(Emplaz."Nº Emplazamiento" = Codigo);
+    end;
+
+    local procedure ValidarUserTaskCrearDosier(IdUserTaskBC: Integer; TipoTxt: Text; Codigo: Code[20]; var UserTask: Record "User Task")
+    begin
+        if not UserTask.Get(IdUserTaskBC) then
+            Error('No existe la tarea %1.', IdUserTaskBC);
+        if UserTask.TipoTarea <> TipoTareaCrearDosier() then
+            Error('La tarea %1 no es de tipo «Crear dosier».', IdUserTaskBC);
+        if not (UserTask.Estado in [UserTask.Estado::Pendiente, UserTask.Estado::"En Proceso"]) then
+            Error('La tarea %1 ya está cerrada.', IdUserTaskBC);
+        if DosierExisteParaTarea(IdUserTaskBC) then
+            Error('La tarea %1 ya tiene un dosier asociado.', IdUserTaskBC);
+        if not UserTaskCoincideElementoDosier(UserTask, TipoTxt, Codigo) then
+            Error('El emplazamiento o recurso del dosier no coincide con la tarea %1.', IdUserTaskBC);
+    end;
+
+    local procedure TituloTareaCrearDosierParada(Emplaz: Record Emplazamientos): Text
+    begin
+        exit(CopyStr(
+            StrSubstNo('Crear dosier parada nº %1 — %2', Emplaz."Nº Emplazamiento", Emplaz."Descripción"),
+            1, 250));
+    end;
+
+    local procedure TituloTareaCrearDosierRecurso(Resource: Record Resource): Text
+    begin
+        exit(CopyStr(
+            StrSubstNo('Crear dosier recurso nº %1 — %2', Resource."No.", Resource.Name),
+            1, 250));
+    end;
+
+    procedure CrearUserTaskCrearDosierEmplazamiento(var Emplaz: Record Emplazamientos): Boolean
+    var
+        Resource: Record Resource;
+        FechaTarea: Date;
+    begin
+        Emplaz.TestField("Nº Emplazamiento");
+        Resource.Init();
+        AsegurarFechaProximoMantenimientoDesdeZona(Emplaz, Resource);
+        if ExisteTareaCrearDosierAbierta(Emplaz.RecordId) then
+            exit(false);
+        FechaTarea := Emplaz."Fecha Próximo Mantenimiento";
+        if FechaTarea = 0D then
+            FechaTarea := WorkDate();
+        exit(CrearUserTaskCrearDosierInterno(Emplaz, Resource, true, FechaTarea));
+    end;
+
+    procedure CrearUserTaskCrearDosierRecurso(var Resource: Record Resource): Boolean
+    var
+        Emplaz: Record Emplazamientos;
+        IncidenciaTmp: Record Incidencias;
+        TipoRecurso: Code[20];
+        FechaTarea: Date;
+    begin
+        Resource.TestField("No.");
+        Clear(Emplaz);
+        IncidenciaTmp.Init();
+        IncidenciaTmp."Tipo Elemento" := IncidenciaTmp."Tipo Elemento"::Recurso;
+        IncidenciaTmp.Recurso := Resource."No.";
+        if Resource.CurrentCompany <> '' then
+            IncidenciaTmp.Empresa := CopyStr(Resource.CurrentCompany, 1, MaxStrLen(IncidenciaTmp.Empresa));
+        ObtenerEmplazamientoDesdeIncidencia(IncidenciaTmp, Emplaz, TipoRecurso);
+        AsegurarFechaProximoMantenimientoDesdeZona(Emplaz, Resource);
+        if ExisteTareaCrearDosierAbierta(Resource.RecordId) then
+            exit(false);
+        FechaTarea := Resource."Fecha Próximo Mantenimiento";
+        if FechaTarea = 0D then
+            FechaTarea := WorkDate();
+        exit(CrearUserTaskCrearDosierInterno(Emplaz, Resource, false, FechaTarea));
+    end;
+
+    local procedure CrearUserTaskCrearDosierInterno(var Emplaz: Record Emplazamientos; var Resource: Record Resource; EsParada: Boolean; FechaTarea: Date): Boolean
+    var
+        UserTask: Record "User Task";
+        Incidencia: Record Incidencias;
+        RecRef: RecordRef;
+        Gtask: Codeunit Gtask;
+        Procesos_GTask: Codeunit Procesos_GTask;
+        JobSetup: Record "Jobs Setup";
+        EmailResponsable: Text[250];
+        EmailSupervisor: Text[250];
+        ListadeCorreos: Text;
+        NoRecurso: Code[20];
+        Titulo: Text;
+    begin
+        Gtask.CrearCategorias(CompanyName);
+        Incidencia.Init();
+        if EsParada then begin
+            RecRef.GetTable(Emplaz);
+            if Emplaz."Tipo Emplazamiento" = Emplaz."Tipo Emplazamiento"::Opis then
+                UserTask.Validate("Object ID", Page::"Ficha Parada Bus")
+            else
+                UserTask.Validate("Object ID", Page::"Ficha emplazamiento");
+            Incidencia."Tipo Elemento" := Incidencia."Tipo Elemento"::Parada;
+            Incidencia.Recurso := Emplaz."Nº Emplazamiento";
+            if Emplaz."Tipo Emplazamiento" = Emplaz."Tipo Emplazamiento"::Opis then
+                Incidencia."User Task Group" := 'EMT'
+            else
+                Incidencia."User Task Group" := 'MTO';
+            Titulo := TituloTareaCrearDosierParada(Emplaz);
+            NoRecurso := Emplaz."Nº Emplazamiento";
+        end else begin
+            RecRef.GetTable(Resource);
+            UserTask.Validate("Object ID", Page::"Resource Card");
+            Incidencia."Tipo Elemento" := Incidencia."Tipo Elemento"::Recurso;
+            Incidencia.Recurso := Resource."No.";
+            Incidencia."User Task Group" := 'MTO';
+            Titulo := TituloTareaCrearDosierRecurso(Resource);
+            NoRecurso := Resource."No.";
+        end;
+        UserTask."Object Type" := UserTask."Object Type"::Page;
+        UserTask.Id_record := RecRef.RecordId;
+
+        Incidencia."SubTipo Incidencia" := Incidencia."SubTipo Incidencia"::Mantenimiento;
+        if not AsignarResponsablesTareaMantenimiento(Incidencia, UserTask, RecRef, EmailResponsable, EmailSupervisor, ListadeCorreos) then
+            exit(false);
+
+        UserTask.TipoTarea := TipoTareaCrearDosier();
+        UserTask.Validate(Title, Titulo);
+        UserTask.SetDescription(Titulo);
+        UserTask.CrearParte := false;
+        UserTask.EsPeriodica := true;
+        UserTask.RecurrenciaActiva := false;
+        AsignarCreadorTareaMantenimiento(UserTask);
+        UserTask.Validate("Created DateTime", CurrentDateTime);
+        UserTask."Start DateTime" := CreateDateTime(FechaTarea, 080000T);
+        UserTask."Due DateTime" := CreateDateTime(FechaTarea, 130000T);
+        UserTask.Validate(Priority, UserTask.Priority::High);
+        UserTask.Estado := UserTask.Estado::Pendiente;
+        UserTask.Insert(true);
+        UserTask."No." := Format(UserTask.ID);
+        UserTask.IdQr := CopyStr('D_' + UserTask."No.", 1, MaxStrLen(UserTask.IdQr));
+        UserTask.Modify(true);
+        Commit();
+
+        JobSetup.Get();
+        if not JobSetup."Es Debug" then begin
+            Gtask.CrearTareaTecnico(NoRecurso, UserTask, UserTask.Departamento, UserTask.Servicio, false);
+            Procesos_GTask.Email(UserTask, EmailResponsable, EmailSupervisor);
+        end;
+        exit(true);
+    end;
+
+    local procedure FinalizarUserTaskTrasCrearDosier(var UserTask: Record "User Task"; var Emplaz: Record Emplazamientos; var Resource: Record Resource)
+    var
+        Procesos_GTask: Codeunit Procesos_GTask;
+        FechaProx: Date;
+        EsParada: Boolean;
+    begin
+        EsParada := UserTask.Id_record.TableNo = Database::Emplazamientos;
+
+        ActualizarProximoMantenimientoDesdeZona(Emplaz, Resource, WorkDate());
+        if EsParada then begin
+            Emplaz.Get(UserTask.Id_record);
+            FechaProx := Emplaz."Fecha Próximo Mantenimiento";
+        end else begin
+            Resource.Get(UserTask.Id_record);
+            FechaProx := Resource."Fecha Próximo Mantenimiento";
+        end;
+
+        UserTask.Validate(Estado, UserTask.Estado::Finalizado);
+        UserTask."Percent Complete" := 100;
+        UserTask.SiguienteOcurrenciaCreada := true;
+        UserTask.Modify(true);
+        if UserTask.Id_Tarea <> '' then
+            Procesos_GTask.UpdateTaskGtask(UserTask.Id_Tarea, UserTask.ID);
+
+        if FechaProx = 0D then
+            exit;
+        if EsParada then begin
+            if not ExisteTareaCrearDosierAbierta(Emplaz.RecordId) then
+                CrearUserTaskCrearDosierInterno(Emplaz, Resource, true, FechaProx);
+        end else begin
+            if not ExisteTareaCrearDosierAbierta(Resource.RecordId) then
+                CrearUserTaskCrearDosierInterno(Emplaz, Resource, false, FechaProx);
+        end;
+    end;
+
+    local procedure ResolverEmplazYRecursoDesdeUserTask(UserTask: Record "User Task"; var Emplaz: Record Emplazamientos; var Resource: Record Resource)
+    var
+        IncidenciaTmp: Record Incidencias;
+        TipoRecurso: Code[20];
+    begin
+        Clear(Emplaz);
+        Resource.Init();
+        case UserTask.Id_record.TableNo of
+            Database::Emplazamientos:
+                Emplaz.Get(UserTask.Id_record);
+            Database::Resource:
+                begin
+                    Resource.Get(UserTask.Id_record);
+                    IncidenciaTmp.Init();
+                    IncidenciaTmp."Tipo Elemento" := IncidenciaTmp."Tipo Elemento"::Recurso;
+                    IncidenciaTmp.Recurso := Resource."No.";
+                    if Resource.CurrentCompany <> '' then
+                        IncidenciaTmp.Empresa := CopyStr(Resource.CurrentCompany, 1, MaxStrLen(IncidenciaTmp.Empresa));
+                    ObtenerEmplazamientoDesdeIncidencia(IncidenciaTmp, Emplaz, TipoRecurso);
+                end;
+        end;
+    end;
+
     local procedure BuscarUsuarioDosier(IdGtask: Text; var Usuario: Record UsuariosGtask): Boolean
     begin
         // Los dosieres se crean en la empresa del recurso, pero los usuarios GTask solo existen en Malla Publicidad.
@@ -13541,6 +14420,93 @@ codeunit 7001148 GTask
         exit(Txt);
     end;
 
+    [ServiceEnabled]
+    procedure ConsultarTareaCrearDosier(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonOut: JsonObject;
+        UserTask: Record "User Task";
+        Emplaz: Record Emplazamientos;
+        Resource: Record Resource;
+        IncidenciaDosier: Record Incidencias;
+        IdUserTaskBC: Integer;
+        IdGtask: Text;
+        PuedeUsar: Boolean;
+        Mensaje: Text;
+        Txt: Text;
+    begin
+        if not JsonIn.ReadFrom(JsonText) then
+            Error('JSON no válido.');
+        if JsonIn.Get('idUserTask', JsonToken) then
+            Evaluate(IdUserTaskBC, JsonToken.AsValue().AsText());
+        if (IdUserTaskBC = 0) and JsonIn.Get('idTareaBC', JsonToken) then
+            Evaluate(IdUserTaskBC, JsonToken.AsValue().AsText());
+        if JsonIn.Get('usuarioGtask', JsonToken) then
+            IdGtask := JsonToken.AsValue().AsText();
+        if IdUserTaskBC = 0 then begin
+            Clear(JsonOut);
+            JsonOut.Add('success', true);
+            JsonOut.Add('puede_usar', false);
+            JsonOut.Add('mensaje', 'Falta el identificador de la tarea (idUserTask).');
+            JsonOut.WriteTo(Txt);
+            exit(Txt);
+        end;
+        if not UserTask.Get(IdUserTaskBC) then
+            Error('No existe la tarea %1.', IdUserTaskBC);
+
+        Clear(JsonOut);
+        JsonOut.Add('success', true);
+        JsonOut.Add('id_user_task', UserTask.ID);
+        JsonOut.Add('tipo_tarea', UserTask.TipoTarea);
+        JsonOut.Add('estado_tarea', Format(UserTask.Estado));
+        JsonOut.Add('titulo', UserTask.Title);
+        JsonOut.Add('descripcion_tarea', UserTask.GetDescription());
+
+        PuedeUsar := true;
+        Mensaje := '';
+        if UserTask.TipoTarea <> TipoTareaCrearDosier() then begin
+            PuedeUsar := false;
+            Mensaje := StrSubstNo('La tarea %1 no es de tipo «Crear dosier».', IdUserTaskBC);
+        end else
+            if not (UserTask.Estado in [UserTask.Estado::Pendiente, UserTask.Estado::"En Proceso"]) then begin
+                PuedeUsar := false;
+                Mensaje := StrSubstNo('La tarea %1 ya está cerrada.', IdUserTaskBC);
+            end else
+                if DosierExisteParaTarea(IdUserTaskBC) then begin
+                    PuedeUsar := false;
+                    Mensaje := StrSubstNo('La tarea %1 ya tiene un dosier asociado.', IdUserTaskBC);
+                    IncidenciaDosier.SetRange(Id_Tarea, IdUserTaskBC);
+                    IncidenciaDosier.SetRange("Tipo Intervención", IncidenciaDosier."Tipo Intervención"::Dosier);
+                    if IncidenciaDosier.FindFirst() then
+                        JsonOut.Add('no_dosier', IncidenciaDosier."No.");
+                end;
+
+        ResolverEmplazYRecursoDesdeUserTask(UserTask, Emplaz, Resource);
+        if Emplaz."Nº Emplazamiento" <> '' then begin
+            JsonOut.Add('tipo', 'emplaz');
+            JsonOut.Add('codigo', Emplaz."Nº Emplazamiento");
+            JsonOut.Add('nombre', Emplaz.Descripción);
+            if Emplaz.CurrentCompany <> '' then
+                JsonOut.Add('empresa', CopyStr(Emplaz.CurrentCompany, 1, 30));
+        end else
+            if Resource."No." <> '' then begin
+                JsonOut.Add('tipo', 'recurso');
+                JsonOut.Add('codigo', Resource."No.");
+                JsonOut.Add('nombre', Resource.Name);
+                if Resource.CurrentCompany <> '' then
+                    JsonOut.Add('empresa', CopyStr(Resource.CurrentCompany, 1, 30));
+            end;
+
+        JsonOut.Add('puede_usar', PuedeUsar);
+        if Mensaje <> '' then
+            JsonOut.Add('mensaje', Mensaje);
+        if IdGtask <> '' then
+            JsonOut.Add('usuario_gtask', IdGtask);
+        JsonOut.WriteTo(Txt);
+        exit(Txt);
+    end;
+
     local procedure TipoIncidenciaDosierEmplazamiento(Emplaz: Record Emplazamientos): Enum "Tipo Incidencia"
     var
         TipoIncidencia: Enum "Tipo Incidencia";
@@ -13565,11 +14531,13 @@ codeunit 7001148 GTask
         Usuario: Record UsuariosGtask;
         Resource: Record Resource;
         Emplaz: Record Emplazamientos;
+        UserTask: Record "User Task";
         TipoTxt: Text;
         Codigo: Code[20];
         Descripcion: Text;
         IdGtask: Text;
         EmpresaRecurso: Text;
+        IdUserTaskBC: Integer;
         Txt: Text;
     begin
         if not JsonIn.ReadFrom(JsonText) then
@@ -13584,6 +14552,10 @@ codeunit 7001148 GTask
             IdGtask := JsonToken.AsValue().AsText();
         if JsonIn.Get('empresa', JsonToken) then
             EmpresaRecurso := JsonToken.AsValue().AsText();
+        if JsonIn.Get('idUserTask', JsonToken) then
+            Evaluate(IdUserTaskBC, JsonToken.AsValue().AsText());
+        if (IdUserTaskBC = 0) and JsonIn.Get('idTareaBC', JsonToken) then
+            Evaluate(IdUserTaskBC, JsonToken.AsValue().AsText());
 
         if Codigo = '' then
             Error('Falta el recurso o emplazamiento del dosier.');
@@ -13595,6 +14567,9 @@ codeunit 7001148 GTask
             Error('El usuario de GTask %1 no tiene usuario de Business Central enlazado.', IdGtask);
         if not Usuario."Puede crear dosieres" then
             Error('El usuario de GTask %1 no tiene permiso para crear dosieres.', IdGtask);
+
+        if IdUserTaskBC <> 0 then
+            ValidarUserTaskCrearDosier(IdUserTaskBC, TipoTxt, Codigo, UserTask);
 
         Incidencia.Init();
         Incidencia."Es Peticion" := false;
@@ -13631,10 +14606,18 @@ codeunit 7001148 GTask
                 Incidencia.Empresa := CopyStr(Emplaz.CurrentCompany, 1, MaxStrLen(Incidencia.Empresa));
         end;
 
+        if IdUserTaskBC <> 0 then
+            Incidencia.Id_Tarea := IdUserTaskBC;
         Incidencia.Insert(true);
         Incidencia.SetWorkDescription(Descripcion);
         Incidencia.Get(Incidencia."No.");
         CreateIncidencia(Incidencia);
+
+        if IdUserTaskBC <> 0 then begin
+            UserTask.Get(IdUserTaskBC);
+            ResolverEmplazYRecursoDesdeUserTask(UserTask, Emplaz, Resource);
+            FinalizarUserTaskTrasCrearDosier(UserTask, Emplaz, Resource);
+        end;
 
         Clear(JsonOut);
         JsonOut.Add('success', true);
@@ -13645,9 +14628,27 @@ codeunit 7001148 GTask
         else
             JsonOut.Add('empresa', CompanyName());
         JsonOut.Add('id_gtask', Incidencia.Id_Gtask);
+        if Incidencia.Id_Tarea <> 0 then begin
+            JsonOut.Add('id_tarea_bc', Incidencia.Id_Tarea);
+            if IdUserTaskBC <> 0 then
+                JsonOut.Add('id_user_task_cerrada', Format(IdUserTaskBC));
+        end;
         JsonOut.Add('mensaje', StrSubstNo('Dosier creado: %1', Incidencia."No."));
         JsonOut.WriteTo(Txt);
         exit(Txt);
+    end;
+
+    local procedure NoIncidenciaCorrectivaDesdeDosier(NoDosier: Code[20]): Code[20]
+    var
+        Incidencia: Record Incidencias;
+    begin
+        if NoDosier = '' then
+            exit('');
+        Incidencia.SetRange("Dosier Origen", NoDosier);
+        Incidencia.SetRange("Tipo Intervención", Incidencia."Tipo Intervención"::Correctivo);
+        if Incidencia.FindFirst() then
+            exit(Incidencia."No.");
+        exit('');
     end;
 
     local procedure ContarMediosDosier(Incidencia: Record Incidencias): Integer
@@ -13666,6 +14667,7 @@ codeunit 7001148 GTask
     var
         Usuario: Record UsuariosGtask;
         NombreUsuario: Text;
+        NoCorrectiva: Code[20];
     begin
         Clear(JsonLinea);
         if not IsNullGuid(Incidencia.Usuario) then begin
@@ -13693,6 +14695,11 @@ codeunit 7001148 GTask
         if Incidencia."Parte Trabajo" <> '' then begin
             JsonLinea.Add('id_qr', IdQrOrdenTrabajo(Incidencia));
             JsonLinea.Add('url_ordenes', StrSubstNo('https://ordenes.malla.es/OT-%1', Incidencia."Parte Trabajo"));
+        end;
+        NoCorrectiva := NoIncidenciaCorrectivaDesdeDosier(Incidencia."No.");
+        if NoCorrectiva <> '' then begin
+            JsonLinea.Add('incidencia_correctiva', NoCorrectiva);
+            JsonLinea.Add('url_incidencias', StrSubstNo('https://incidencias.malla.es/?id=%1', NoCorrectiva));
         end;
     end;
 
@@ -13795,6 +14802,48 @@ codeunit 7001148 GTask
         exit(Txt);
     end;
 
+    [ServiceEnabled]
+    procedure PostActualizarDosier(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonOut: JsonObject;
+        Incidencia: Record Incidencias;
+        Usuario: Record UsuariosGtask;
+        NoDosier: Code[20];
+        IdGtask: Text;
+        Descripcion: Text;
+        Txt: Text;
+    begin
+        if not JsonIn.ReadFrom(JsonText) then
+            Error('JSON no válido.');
+        if JsonIn.Get('no', JsonToken) then
+            NoDosier := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoDosier));
+        if JsonIn.Get('usuarioGtask', JsonToken) then
+            IdGtask := JsonToken.AsValue().AsText();
+        if JsonIn.Get('descripcion', JsonToken) then
+            Descripcion := JsonToken.AsValue().AsText();
+        if DelChr(Descripcion, '<>', ' ') = '' then
+            Error('Falta la descripción del dosier.');
+        if not BuscarUsuarioDosier(IdGtask, Usuario) then
+            Error('No se ha encontrado el usuario de GTask %1.', IdGtask);
+        if not Incidencia.Get(NoDosier) then
+            Error('No existe el dosier %1.', NoDosier);
+        if Incidencia."Tipo Intervención" <> Incidencia."Tipo Intervención"::Dosier then
+            Error('%1 no es un dosier.', NoDosier);
+
+        Incidencia.Descripción := CopyStr(Descripcion, 1, MaxStrLen(Incidencia.Descripción));
+        Incidencia.Modify(true);
+        Incidencia.SetWorkDescription(Descripcion);
+
+        JsonOut.Add('success', true);
+        JsonOut.Add('no', Incidencia."No.");
+        JsonOut.Add('descripcion', Descripcion);
+        JsonOut.Add('mensaje', 'Texto del dosier actualizado.');
+        JsonOut.WriteTo(Txt);
+        exit(Txt);
+    end;
+
     local procedure GuardarImagenDosier(var Incidencia: Record Incidencias; Contenido: Text; Nombre: Text)
     var
         Imagenes: Record "Imagenes Orden fijación";
@@ -13839,6 +14888,142 @@ codeunit 7001148 GTask
             Error('El adjunto está vacío.');
         RecRef.GetTable(Incidencia);
         Doc.SaveAttachmentFromStream(InS, RecRef, Nombre);
+    end;
+
+    [ServiceEnabled]
+    procedure PostActualizarImagenDosier(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonOut: JsonObject;
+        Incidencia: Record Incidencias;
+        Usuario: Record UsuariosGtask;
+        Imagenes: Record "Imagenes Orden fijación";
+        Control: Codeunit ControlProcesos;
+        NoDosier: Code[20];
+        IdGtask: Text;
+        Nombre: Text;
+        Contenido: Text;
+        Url: Text;
+        IdImagen: Integer;
+        NuevoIdImagen: Integer;
+        Txt: Text;
+    begin
+        if not JsonIn.ReadFrom(JsonText) then
+            Error('JSON no válido.');
+        if JsonIn.Get('no', JsonToken) then
+            NoDosier := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoDosier));
+        if JsonIn.Get('usuarioGtask', JsonToken) then
+            IdGtask := JsonToken.AsValue().AsText();
+        if JsonIn.Get('id', JsonToken) then
+            IdImagen := JsonToken.AsValue().AsInteger();
+        if JsonIn.Get('nombre', JsonToken) then
+            Nombre := JsonToken.AsValue().AsText();
+        if JsonIn.Get('contenido', JsonToken) then
+            Contenido := JsonToken.AsValue().AsText();
+        if not BuscarUsuarioDosier(IdGtask, Usuario) then
+            Error('No se ha encontrado el usuario de GTask %1.', IdGtask);
+        if not Incidencia.Get(NoDosier) then
+            Error('No existe el dosier %1.', NoDosier);
+        if Incidencia."Tipo Intervención" <> Incidencia."Tipo Intervención"::Dosier then
+            Error('%1 no es un dosier.', NoDosier);
+
+        Imagenes.SetRange("Nº Orden", Incidencia."Nº Orden");
+        Imagenes.SetRange("Es Incidencia", true);
+        Imagenes.SetRange(Id, IdImagen);
+        if not Imagenes.FindFirst() then
+            Error('No se ha encontrado la imagen %1 en el dosier %2.', IdImagen, NoDosier);
+        Contenido := ExtraerPayloadBase64Imagen(Contenido);
+        if Contenido = '' then
+            Error('La imagen está vacía.');
+        if Nombre = '' then
+            Nombre := Imagenes.Nombre;
+
+        Url := Control.FormBase64ToUrl(Contenido, Nombre, NuevoIdImagen);
+        if (Url = '') or (NuevoIdImagen = 0) then
+            Error('No se pudo guardar la imagen editada.');
+        Imagenes.Url := Url;
+        Imagenes.Id := NuevoIdImagen;
+        Imagenes.Nombre := CopyStr(Nombre, 1, MaxStrLen(Imagenes.Nombre));
+        Imagenes.Extension := 'jpg';
+        Imagenes.Modify(true);
+
+        JsonOut.Add('success', true);
+        JsonOut.Add('no', Incidencia."No.");
+        JsonOut.Add('id', Imagenes.Id);
+        JsonOut.Add('url', Imagenes.Url);
+        JsonOut.Add('nombre', Imagenes.Nombre);
+        JsonOut.Add('mensaje', 'Imagen actualizada.');
+        JsonOut.WriteTo(Txt);
+        exit(Txt);
+    end;
+
+    [ServiceEnabled]
+    procedure PostEliminarAdjuntoDosier(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonOut: JsonObject;
+        Incidencia: Record Incidencias;
+        Usuario: Record UsuariosGtask;
+        Imagenes: Record "Imagenes Orden fijación";
+        Doc: Record "Document Attachment";
+        NoDosier: Code[20];
+        IdGtask: Text;
+        TipoMedio: Text;
+        SystemIdTxt: Text;
+        SystemIdAdjunto: Guid;
+        IdImagen: Integer;
+        Txt: Text;
+    begin
+        if not JsonIn.ReadFrom(JsonText) then
+            Error('JSON no válido.');
+        if JsonIn.Get('no', JsonToken) then
+            NoDosier := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoDosier));
+        if JsonIn.Get('usuarioGtask', JsonToken) then
+            IdGtask := JsonToken.AsValue().AsText();
+        if JsonIn.Get('tipo', JsonToken) then
+            TipoMedio := LowerCase(JsonToken.AsValue().AsText());
+        if JsonIn.Get('id', JsonToken) then
+            IdImagen := JsonToken.AsValue().AsInteger();
+        if JsonIn.Get('systemId', JsonToken) then
+            SystemIdTxt := JsonToken.AsValue().AsText();
+        if not BuscarUsuarioDosier(IdGtask, Usuario) then
+            Error('No se ha encontrado el usuario de GTask %1.', IdGtask);
+        if not Incidencia.Get(NoDosier) then
+            Error('No existe el dosier %1.', NoDosier);
+        if Incidencia."Tipo Intervención" <> Incidencia."Tipo Intervención"::Dosier then
+            Error('%1 no es un dosier.', NoDosier);
+
+        case TipoMedio of
+            'image':
+                begin
+                    Imagenes.SetRange("Nº Orden", Incidencia."Nº Orden");
+                    Imagenes.SetRange("Es Incidencia", true);
+                    Imagenes.SetRange(Id, IdImagen);
+                    if not Imagenes.FindFirst() then
+                        Error('No se ha encontrado la imagen %1 en el dosier %2.', IdImagen, NoDosier);
+                    Imagenes.Delete(true);
+                end;
+            'document':
+                begin
+                    if not Evaluate(SystemIdAdjunto, SystemIdTxt) then
+                        Error('El identificador del adjunto no es válido.');
+                    if not Doc.GetBySystemId(SystemIdAdjunto) then
+                        Error('No se ha encontrado el adjunto.');
+                    if (Doc."Table ID" <> Database::Incidencias) or (Doc."No." <> Incidencia."No.") then
+                        Error('El adjunto no pertenece al dosier %1.', NoDosier);
+                    Doc.Delete(true);
+                end;
+            else
+                Error('Tipo de adjunto no válido: %1.', TipoMedio);
+        end;
+
+        JsonOut.Add('success', true);
+        JsonOut.Add('no', Incidencia."No.");
+        JsonOut.Add('mensaje', 'Adjunto eliminado.');
+        JsonOut.WriteTo(Txt);
+        exit(Txt);
     end;
 
     [ServiceEnabled]
@@ -13923,7 +15108,7 @@ codeunit 7001148 GTask
         if Incidencia."Tipo Intervención" <> Incidencia."Tipo Intervención"::Dosier then
             Error('%1 no es un dosier.', NoDosier);
 
-        EstablecerCreadorOrdenGtask(IdGtask);
+        EstablecerCreadorOrdenGtask(Incidencia.ID_UsuarioGtask(Incidencia.Usuario));
         CrearOrdenTrabajoIncidencia(Incidencia);
         Incidencia.Get(NoDosier);
         Incidencia.TestField("Parte Trabajo");
@@ -13934,6 +15119,116 @@ codeunit 7001148 GTask
         JsonOut.Add('id_qr', IdQrOrdenTrabajo(Incidencia));
         JsonOut.Add('url_ordenes', StrSubstNo('https://ordenes.malla.es/OT-%1', Incidencia."Parte Trabajo"));
         JsonOut.Add('mensaje', StrSubstNo('Orden de trabajo creada: %1', Incidencia."Parte Trabajo"));
+        JsonOut.WriteTo(Txt);
+        exit(Txt);
+    end;
+
+    local procedure CopiarImagenesIncidenciaDesdeDosier(Dosier: Record Incidencias; var Destino: Record Incidencias)
+    var
+        ImagenOrigen: Record "Imagenes Orden fijación";
+        ImagenDestino: Record "Imagenes Orden fijación";
+        NImagen: Integer;
+    begin
+        ImagenOrigen.SetRange("Nº Orden", Dosier."Nº Orden");
+        ImagenOrigen.SetRange("Es Incidencia", true);
+        if not ImagenOrigen.FindSet() then
+            exit;
+        repeat
+            ImagenDestino.Reset();
+            ImagenDestino.SetRange("Nº Orden", Destino."Nº Orden");
+            ImagenDestino.SetRange("Es Incidencia", true);
+            if ImagenDestino.FindLast() then
+                NImagen := ImagenDestino."Nº Imagen" + 1
+            else
+                NImagen := 1;
+            ImagenDestino.Init();
+            ImagenDestino."Nº Orden" := Destino."Nº Orden";
+            ImagenDestino."Nº Imagen" := NImagen;
+            ImagenDestino."Es Incidencia" := true;
+            ImagenDestino.Url := ImagenOrigen.Url;
+            ImagenDestino.Nombre := ImagenOrigen.Nombre;
+            ImagenDestino.Id := ImagenOrigen.Id;
+            ImagenDestino.Insert(true);
+        until ImagenOrigen.Next() = 0;
+    end;
+
+    local procedure CrearIncidenciaCorrectivaDesdeDosier(var Dosier: Record Incidencias): Code[20]
+    var
+        Incidencia: Record Incidencias;
+        DescripcionAmpliada: Text;
+    begin
+        Dosier.TestField("No.");
+        if Dosier."Tipo Intervención" <> Dosier."Tipo Intervención"::Dosier then
+            Error('%1 no es un dosier.', Dosier."No.");
+        if Dosier."Parte Trabajo" <> '' then
+            Error('El dosier %1 ya tiene orden de trabajo %2. No se puede crear una incidencia correctiva por esta vía.', Dosier."No.", Dosier."Parte Trabajo");
+
+        DescripcionAmpliada := Dosier.GetWorkDescription();
+
+        Incidencia.Init();
+        Incidencia."Es Peticion" := false;
+        Incidencia."Comunicado por EMT" := false;
+        Incidencia."Tipo Intervención" := Incidencia."Tipo Intervención"::Correctivo;
+        Incidencia."SubTipo Incidencia" := Dosier."SubTipo Incidencia";
+        Incidencia."Tipo Elemento" := Dosier."Tipo Elemento";
+        Incidencia.Recurso := Dosier.Recurso;
+        Incidencia."Tipo Incidencia" := Dosier."Tipo Incidencia";
+        Incidencia."User Task Group" := Dosier."User Task Group";
+        Incidencia.Usuario := Dosier.Usuario;
+        Incidencia."Usuario Seguimiento" := Dosier."Usuario Seguimiento";
+        Incidencia.Empresa := Dosier.Empresa;
+        Incidencia.Descripción := Dosier.Descripción;
+        Incidencia.Id_Tarea := 0;
+        Incidencia."ID Tarea Gtask" := '';
+        Incidencia."Dosier Origen" := Dosier."No.";
+        RellenarIncidenciaAbierta(Incidencia);
+        Incidencia.Insert(true);
+        if DescripcionAmpliada <> '' then
+            Incidencia.SetWorkDescription(DescripcionAmpliada);
+        Incidencia.Get(Incidencia."No.");
+        CopiarImagenesIncidenciaDesdeDosier(Dosier, Incidencia);
+        CreateIncidencia(Incidencia);
+        Incidencia.Get(Incidencia."No.");
+        exit(Incidencia."No.");
+    end;
+
+    [ServiceEnabled]
+    procedure PostCrearIncidenciaDesdeDosier(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonOut: JsonObject;
+        Dosier: Record Incidencias;
+        Usuario: Record UsuariosGtask;
+        NoDosier: Code[20];
+        IdGtask: Text;
+        NoIncidencia: Code[20];
+        Txt: Text;
+    begin
+        if not JsonIn.ReadFrom(JsonText) then
+            Error('JSON no válido.');
+        if JsonIn.Get('no', JsonToken) then
+            NoDosier := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(NoDosier));
+        if JsonIn.Get('usuarioGtask', JsonToken) then
+            IdGtask := JsonToken.AsValue().AsText();
+        if not BuscarUsuarioDosier(IdGtask, Usuario) then
+            Error('No se ha encontrado el usuario de GTask %1.', IdGtask);
+        if not Usuario."Puede crear dosieres" then
+            Error('El usuario de GTask %1 no tiene permiso para crear incidencias desde dosieres.', IdGtask);
+        if not Dosier.Get(NoDosier) then
+            Error('No existe el dosier %1.', NoDosier);
+        if Dosier."Tipo Intervención" <> Dosier."Tipo Intervención"::Dosier then
+            Error('%1 no es un dosier.', NoDosier);
+
+        EstablecerCreadorOrdenGtask(Dosier.ID_UsuarioGtask(Dosier.Usuario));
+        NoIncidencia := CrearIncidenciaCorrectivaDesdeDosier(Dosier);
+
+        JsonOut.Add('success', true);
+        JsonOut.Add('no', NoIncidencia);
+        JsonOut.Add('no_incidencia', NoIncidencia);
+        JsonOut.Add('no_dosier', NoDosier);
+        JsonOut.Add('url_incidencias', StrSubstNo('https://incidencias.malla.es/?id=%1', NoIncidencia));
+        JsonOut.Add('mensaje', StrSubstNo('Incidencia correctiva creada: %1', NoIncidencia));
         JsonOut.WriteTo(Txt);
         exit(Txt);
     end;
