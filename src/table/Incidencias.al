@@ -162,6 +162,21 @@ table 7001250 "Incidencias"
             DataClassification = CustomerContent;
             TableRelation = Incidencias."No." where("Tipo Intervención" = const(Dosier));
         }
+        field(32; "Camión"; Text[100])
+        {
+            Caption = 'Camión';
+            DataClassification = CustomerContent;
+        }
+        field(33; Escalera; Boolean)
+        {
+            Caption = 'Escalera';
+            DataClassification = CustomerContent;
+        }
+        field(34; "Línea de vida"; Boolean)
+        {
+            Caption = 'Línea de vida';
+            DataClassification = CustomerContent;
+        }
     }
     keys
     {

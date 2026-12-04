@@ -6029,6 +6029,7 @@ codeunit 7001148 GTask
             JsonOrden.Add('dosier', IncidenciaDetalle."No.");
             AgregarMediosDosierOrdenJson(IncidenciaDetalle, JsonAdjuntos);
         end;
+        AgregarMediosTrabajoOrdenJson(TimeSheetHeader."No.", IncidenciaDetalle, JsonOrden);
         if OrdenTrabajoEsFijacion(UserTask) then
             AgregarImagenesFijacionOrdenJson(UserTask.OrdenFijacion, JsonAdjuntos);
         AgregarAdjuntosParteMediosJson(TimeSheetHeader."No.", JsonAdjuntos);
@@ -6120,6 +6121,74 @@ codeunit 7001148 GTask
                     JsonMedio.Add('contenido', Contenido);
                 JsonLista.Add(JsonMedio.AsToken());
             until Doc.Next() = 0;
+    end;
+
+    local procedure AgregarMediosTrabajoOrdenJson(NoParte: Code[20]; IncidenciaDetalle: Record Incidencias; var JsonOrden: JsonObject)
+    var
+        IncidenciaDosier: Record Incidencias;
+    begin
+        Clear(IncidenciaDosier);
+        IncidenciaDosier.SetRange("Parte Trabajo", NoParte);
+        IncidenciaDosier.SetRange("Tipo Intervención", IncidenciaDosier."Tipo Intervención"::Dosier);
+        if IncidenciaDosier.FindFirst() then
+            AgregarMediosTrabajoIncidenciaJson(IncidenciaDosier, JsonOrden)
+        else
+            if (IncidenciaDetalle."No." <> '') and
+               (IncidenciaDetalle."Tipo Intervención" = IncidenciaDetalle."Tipo Intervención"::Dosier)
+            then
+                AgregarMediosTrabajoIncidenciaJson(IncidenciaDetalle, JsonOrden);
+    end;
+
+    local procedure AgregarMediosTrabajoIncidenciaJson(Incidencia: Record Incidencias; var JsonOrden: JsonObject)
+    begin
+        if not IncidenciaMediosTrabajoTieneValor(Incidencia) then
+            exit;
+        if Incidencia."Camión" <> '' then
+            JsonOrden.Add('camion', Incidencia."Camión");
+        JsonOrden.Add('escalera', Incidencia.Escalera);
+        JsonOrden.Add('linea_de_vida', Incidencia."Línea de vida");
+    end;
+
+    local procedure IncidenciaMediosTrabajoTieneValor(Incidencia: Record Incidencias): Boolean
+    begin
+        exit((Incidencia."Camión" <> '') or Incidencia.Escalera or Incidencia."Línea de vida");
+    end;
+
+    local procedure AplicarMediosTrabajoJsonDosier(JsonIn: JsonObject; var Incidencia: Record Incidencias)
+    var
+        JsonToken: JsonToken;
+        CamionTxt: Text;
+    begin
+        if JsonIn.Get('camion', JsonToken) then begin
+            CamionTxt := JsonToken.AsValue().AsText();
+            Incidencia."Camión" := CopyStr(CamionTxt, 1, MaxStrLen(Incidencia."Camión"));
+        end;
+        if JsonIn.Get('escalera', JsonToken) then
+            Incidencia.Escalera := JsonToken.AsValue().AsBoolean();
+        if JsonIn.Get('linea_de_vida', JsonToken) then
+            Incidencia."Línea de vida" := JsonToken.AsValue().AsBoolean();
+    end;
+
+    local procedure SincronizarMediosTrabajoDosierEnRecurso(Incidencia: Record Incidencias)
+    var
+        Resource: Record Resource;
+        EmpresaRecurso: Text;
+    begin
+        if Incidencia."Tipo Elemento" <> Incidencia."Tipo Elemento"::Recurso then
+            exit;
+        if Incidencia.Recurso = '' then
+            exit;
+        EmpresaRecurso := Incidencia.Empresa;
+        if EmpresaRecurso = '' then
+            EmpresaRecurso := CompanyName();
+        if not Resource.ChangeCompany(EmpresaRecurso) then
+            exit;
+        if not Resource.Get(Incidencia.Recurso) then
+            exit;
+        Resource."Camión" := Incidencia."Camión";
+        Resource.Escalera := Incidencia.Escalera;
+        Resource."Línea de vida" := Incidencia."Línea de vida";
+        Resource.Modify(true);
     end;
 
     /// <summary>
@@ -13772,6 +13841,8 @@ codeunit 7001148 GTask
                 exit(DetalleMantenimientoRecurso(JsonText));
             'historialmantenimiento':
                 exit(HistorialMantenimiento(JsonText));
+            'logparada':
+                exit(LogParada(JsonText));
             'listadomantenimientorecurso':
                 exit(ListadoMantenimientoRecurso(JsonText));
         end;
@@ -14244,6 +14315,101 @@ codeunit 7001148 GTask
     end;
 
     /// <summary>
+    /// Líneas del log de parada (misma lógica que Detalle log parada / CargarLineas).
+    /// JSON: { "codigo":"...", "tipoEmplazamiento":"Opis|Vallas|..." (opcional) }
+    /// </summary>
+    [ServiceEnabled]
+    procedure LogParada(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonRoot: JsonObject;
+        JsonLista: JsonArray;
+        JsonLinea: JsonObject;
+        Buffer: Record "User Task" temporary;
+        Emplaz: Record Emplazamientos;
+        Procesos_GTask: Codeunit Procesos_GTask;
+        TipoEmplazTxt: Text;
+        Codigo: Code[20];
+        Txt: Text;
+    begin
+        if JsonIn.ReadFrom(JsonText) then begin
+            if JsonIn.Get('codigo', JsonToken) then
+                Codigo := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(Codigo));
+            if JsonIn.Get('tipoEmplazamiento', JsonToken) then
+                TipoEmplazTxt := JsonToken.AsValue().AsText();
+        end;
+        if Codigo = '' then
+            Error('Falta codigo');
+        if not BuscarEmplazamientoPorTipoONo(TipoEmplazTxt, Codigo, Emplaz) then
+            Error('Emplazamiento no encontrado: %1', Codigo);
+
+        Procesos_GTask.CargarLineas(Buffer, Emplaz);
+        if Buffer.FindSet() then
+            repeat
+                Clear(JsonLinea);
+                JsonLinea.Add('tipo', TextoTipoLogParada(Buffer));
+                if Buffer."Start DateTime" <> 0DT then
+                    JsonLinea.Add('fecha', Format(Buffer."Start DateTime", 0, 9));
+                if Buffer."Due DateTime" <> 0DT then
+                    JsonLinea.Add('fecha_vencimiento', Format(Buffer."Due DateTime", 0, 9));
+                JsonLinea.Add('estado', Format(Buffer.Estado));
+                JsonLinea.Add('referencia', Buffer.Title);
+                JsonLinea.Add('descripcion', Buffer.GetDescription());
+                JsonLinea.Add('usuario', TextoUsuarioLogParada(Buffer));
+                if Procesos_GTask.LineaLogTieneAdjuntos(Buffer) then
+                    JsonLinea.Add('adjuntos', 'Sí')
+                else
+                    JsonLinea.Add('adjuntos', 'No');
+                JsonLista.Add(JsonLinea.AsToken());
+            until Buffer.Next() = 0;
+
+        JsonRoot.Add('success', true);
+        JsonRoot.Add('value', JsonLista.AsToken());
+        JsonRoot.Add('count', JsonLista.Count());
+        JsonRoot.WriteTo(Txt);
+        exit(Txt);
+    end;
+
+    local procedure TextoTipoLogParada(BufferLine: Record "User Task" temporary): Text[30]
+    begin
+        case BufferLine.Resource of
+            'CAMBIO':
+                exit('Cambio ficha');
+            'INCIDENCIA':
+                exit('Incidencia');
+            'ORDEN':
+                exit('Orden trabajo');
+            'TAREA':
+                exit('Tarea');
+            else
+                if BufferLine.Id_record.TableNo = Database::Incidencias then
+                    exit('Incidencia')
+                else
+                    exit('Tarea');
+        end;
+    end;
+
+    local procedure TextoUsuarioLogParada(BufferLine: Record "User Task" temporary): Text[100]
+    var
+        UsuarioGtask: Record UsuariosGtask;
+        User: Record User;
+    begin
+        if IsNullGuid(BufferLine."Assigned To") then
+            exit('');
+        UsuarioGtask.SetRange("Id Usuario", BufferLine."Assigned To");
+        if UsuarioGtask.FindFirst() then
+            exit(CopyStr(UsuarioGtask.Nombre + ' ' + UsuarioGtask.Apellido, 1, 100));
+        User.SetRange("User Security ID", BufferLine."Assigned To");
+        if User.FindFirst() then begin
+            if User."Full Name" <> '' then
+                exit(CopyStr(User."Full Name", 1, 100));
+            exit(CopyStr(User."User Name", 1, 100));
+        end;
+        exit('');
+    end;
+
+    /// <summary>
     /// Actualiza datos de mantenimiento en emplazamiento o recurso.
     /// JSON: { "tipo":"emplaz|recurso", "tipoEmplazamiento":"...", "codigo":"...",
     ///         "fechaProximoMantenimiento":"YYYY-MM-DD", "periodicidad":"1M", "zonaMantenimiento":0 }
@@ -14700,6 +14866,9 @@ codeunit 7001148 GTask
                 JsonOut.Add('nombre', Resource.Name);
                 if Resource.CurrentCompany <> '' then
                     JsonOut.Add('empresa', CopyStr(Resource.CurrentCompany, 1, 30));
+                JsonOut.Add('camion', Resource."Camión");
+                JsonOut.Add('escalera', Resource.Escalera);
+                JsonOut.Add('linea_de_vida', Resource."Línea de vida");
             end;
 
         JsonOut.Add('puede_usar', PuedeUsar);
@@ -14796,6 +14965,9 @@ codeunit 7001148 GTask
             Incidencia."User Task Group" := 'MTO';
             if Resource.CurrentCompany <> CompanyName then
                 Incidencia.Empresa := CopyStr(Resource.CurrentCompany, 1, MaxStrLen(Incidencia.Empresa));
+            Incidencia."Camión" := Resource."Camión";
+            Incidencia.Escalera := Resource.Escalera;
+            Incidencia."Línea de vida" := Resource."Línea de vida";
         end else begin
             if not BuscarEmplazamientoDosier(Codigo, EmpresaRecurso, Emplaz) then
                 Error('No existe el emplazamiento %1.', Codigo);
@@ -14812,6 +14984,7 @@ codeunit 7001148 GTask
 
         if IdUserTaskBC <> 0 then
             Incidencia.Id_Tarea := IdUserTaskBC;
+        AplicarMediosTrabajoJsonDosier(JsonIn, Incidencia);
         Incidencia.Insert(true);
         Incidencia.SetWorkDescription(Descripcion);
         Incidencia.Get(Incidencia."No.");
@@ -14905,6 +15078,10 @@ codeunit 7001148 GTask
             JsonLinea.Add('incidencia_correctiva', NoCorrectiva);
             JsonLinea.Add('url_incidencias', StrSubstNo('https://incidencias.malla.es/?id=%1', NoCorrectiva));
         end;
+        if Incidencia."Camión" <> '' then
+            JsonLinea.Add('camion', Incidencia."Camión");
+        JsonLinea.Add('escalera', Incidencia.Escalera);
+        JsonLinea.Add('linea_de_vida', Incidencia."Línea de vida");
     end;
 
     [ServiceEnabled]
@@ -15037,12 +15214,18 @@ codeunit 7001148 GTask
             Error('%1 no es un dosier.', NoDosier);
 
         Incidencia.Descripción := CopyStr(Descripcion, 1, MaxStrLen(Incidencia.Descripción));
+        AplicarMediosTrabajoJsonDosier(JsonIn, Incidencia);
         Incidencia.Modify(true);
         Incidencia.SetWorkDescription(Descripcion);
+        SincronizarMediosTrabajoDosierEnRecurso(Incidencia);
 
         JsonOut.Add('success', true);
         JsonOut.Add('no', Incidencia."No.");
         JsonOut.Add('descripcion', Descripcion);
+        if Incidencia."Camión" <> '' then
+            JsonOut.Add('camion', Incidencia."Camión");
+        JsonOut.Add('escalera', Incidencia.Escalera);
+        JsonOut.Add('linea_de_vida', Incidencia."Línea de vida");
         JsonOut.Add('mensaje', 'Texto del dosier actualizado.');
         JsonOut.WriteTo(Txt);
         exit(Txt);
