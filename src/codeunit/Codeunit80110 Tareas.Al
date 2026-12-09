@@ -12721,6 +12721,7 @@ codeunit 7001148 GTask
         Resource: Record Resource;
     begin
         TipoRecurso := '';
+        Clear(Emplaz);
         if Incidencia.Empresa <> '' then begin
             Resource.ChangeCompany(Incidencia.Empresa);
             Emplaz.ChangeCompany(Incidencia.Empresa);
@@ -12732,7 +12733,7 @@ codeunit 7001148 GTask
             exit(false);
         TipoRecurso := Resource."Tipo Recurso";
         if Resource."Nº Emplazamiento" = '' then
-            exit(false);
+            exit(true);
         if Emplaz.Get(Emplaz."Tipo Emplazamiento"::Vallas, Resource."Nº Emplazamiento") then
             exit(true);
         if Emplaz.Get(Emplaz."Tipo Emplazamiento"::"Otros", Resource."Nº Emplazamiento") then
