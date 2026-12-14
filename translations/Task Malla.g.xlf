@@ -83,6 +83,11 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Table 3042810774 - Field 2253417053 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Camión</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Field Camión - Property Caption</note>
+        </trans-unit>
         <trans-unit id="Table 3042810774 - Field 533938541 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>Comunicado por EMT</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -112,6 +117,11 @@
           <source>Es Peticion</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Field Es Peticion - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3042810774 - Field 109547002 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Escalera</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Field Escalera - Property Caption</note>
         </trans-unit>
         <trans-unit id="Table 3042810774 - Field 2950845476 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>Estado</source>
@@ -162,6 +172,11 @@
           <source>Id_Tarea</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Field Id_Tarea - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3042810774 - Field 2983065956 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Línea de vida</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table Incidencias - Field Línea de vida - Property Caption</note>
         </trans-unit>
         <trans-unit id="Table 3042810774 - Field 4200184881 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>No.</source>

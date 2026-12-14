@@ -854,10 +854,12 @@ codeunit 7001149 Procesos_GTask
         Tareas: Record "User Task";
         TimeSheetLine: Record "Time Sheet Line";
         TimeSheetHeader: Record "Time Sheet Header";
-
+        ColaGtaskEstado: Codeunit ColaGtaskEstado;
     begin
         If Rec.IsTemporary() then exit;
         If Rec."Document Flow Service" Then exit;
+        if ColaGtaskEstado.EstaSuprimido() then
+            exit;
         If Rec."Table ID" = Database::"User Task" then begin
             Tareas.SetRange("No.", Rec."No.");
             If Tareas.FindFirst() then
@@ -885,10 +887,12 @@ codeunit 7001149 Procesos_GTask
         Tareas: Record "User Task";
         TimeSheetLine: Record "Time Sheet Line";
         TimeSheetHeader: Record "Time Sheet Header";
-
+        ColaGtaskEstado: Codeunit ColaGtaskEstado;
     begin
         If Rec.IsTemporary() then exit;
         If Rec."Document Flow Service" Then exit;
+        if ColaGtaskEstado.EstaSuprimido() then
+            exit;
         If Rec."Table ID" = Database::"User Task" then begin
             Tareas.SetRange("No.", Rec."No.");
             If Tareas.FindFirst() then
@@ -953,6 +957,11 @@ codeunit 7001149 Procesos_GTask
 
 
     procedure UpdateTaskGtask(idTarea: Text; IdKey: Integer): Boolean
+    begin
+        exit(UpdateTaskGtaskEnEmpresa(idTarea, IdKey, CompanyName));
+    end;
+
+    procedure UpdateTaskGtaskEnEmpresa(idTarea: Text; IdKey: Integer; Empresa: Text): Boolean
     var
         RestApi: Codeunit "Control Ocr";
         CompanyInfo: Record "Company Information";
@@ -979,6 +988,8 @@ codeunit 7001149 Procesos_GTask
         rIncidencia: Record Incidencias;
     begin
         CompanyInfo.Get();
+        if (Empresa <> '') and (Empresa <> CompanyName) then
+            Tareas.ChangeCompany(Empresa);
         If Tareas.Get(IdKey) then Begin
             Clear(JsonObjt);
             Case Tareas.Estado Of

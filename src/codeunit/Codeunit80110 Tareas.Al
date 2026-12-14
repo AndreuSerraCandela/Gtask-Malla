@@ -13609,15 +13609,23 @@ codeunit 7001148 GTask
     begin
         if not ObtenerEmplazamientoDesdeIncidencia(Incidencia, Emplaz, TipoRecurso) then
             exit(false);
-        if Incidencia."Tipo Elemento" = Incidencia."Tipo Elemento"::Recurso then
+        if Incidencia."Tipo Elemento" = Incidencia."Tipo Elemento"::Recurso then begin
+            if (Incidencia.Empresa <> '') and (Incidencia.Empresa <> CompanyName) then
+                Resource.ChangeCompany(Incidencia.Empresa);
             if not Resource.Get(Incidencia.Recurso) then
                 Resource.Init();
+        end;
 
         ZonaMantenimiento := ResolverZonaMantenimiento(Emplaz, Resource);
         if ZonaMantenimiento = 0 then
             exit(false);
-        if not ZonasLimpieza.Get(ZonaMantenimiento) then
-            exit(false);
+        if (Incidencia.Empresa <> '') and (Incidencia.Empresa <> CompanyName) then
+            ZonasLimpieza.ChangeCompany(Incidencia.Empresa);
+        if not ZonasLimpieza.Get(ZonaMantenimiento) then begin
+            ZonasLimpieza.ChangeCompany(CompanyName);
+            if not ZonasLimpieza.Get(ZonaMantenimiento) then
+                exit(false);
+        end;
 
         TipoTarea := Incidencia."User Task Group";
         if TipoTarea = '' then
@@ -13812,6 +13820,8 @@ codeunit 7001148 GTask
         case Accion of
             'postcreardosier':
                 exit(PostCrearDosier(JsonText));
+            'postregenerartareacreardosier':
+                exit(PostRegenerarTareaCrearDosier(JsonText));
             'listadodosieres':
                 exit(ListadoDosieres(JsonText));
             'detalledosier':
@@ -13846,6 +13856,8 @@ codeunit 7001148 GTask
                 exit(LogParada(JsonText));
             'listadomantenimientorecurso':
                 exit(ListadoMantenimientoRecurso(JsonText));
+            'listadotareacreardosier':
+                exit(ListadoTareasCrearDosier(JsonText));
         end;
         if JsonIn.Get('puntual', JsonToken) then
             exit(PostCrearOrdenMantenimiento(JsonText));
@@ -13907,7 +13919,10 @@ codeunit 7001148 GTask
                 IncluirSinFecha := JsonToken.AsValue().AsBoolean();
             if JsonIn.Get('tipoListado', JsonToken) then
                 if LowerCase(JsonToken.AsValue().AsText()) in ['recurso', 'recursos'] then
-                    exit(ListadoMantenimientoRecurso(JsonText));
+                    exit(ListadoMantenimientoRecurso(JsonText))
+                else
+                    if LowerCase(JsonToken.AsValue().AsText()) in ['creardosier', 'tareasdosier', 'dosier'] then
+                        exit(ListadoTareasCrearDosier(JsonText));
         end;
 
         Clear(JsonArray);
@@ -14050,6 +14065,141 @@ codeunit 7001148 GTask
         JsonRoot.Add('value', JsonArray.AsToken());
         JsonRoot.WriteTo(Txt);
         exit(Txt);
+    end;
+
+    /// <summary>
+    /// Tareas BC «CREAR DOSIER» abiertas (calendario y listado Mantenimientos).
+    /// JSON: { "desde":"YYYY-MM-DD", "hasta":"YYYY-MM-DD", "incluirCerradas":false }
+    /// </summary>
+    [ServiceEnabled]
+    procedure ListadoTareasCrearDosier(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonRoot: JsonObject;
+        JsonArray: JsonArray;
+        JsonLinea: JsonObject;
+        UserTask: Record "User Task";
+        Resource: Record Resource;
+        Emplaz: Record Emplazamientos;
+        Procesos_GTask: Codeunit Procesos_GTask;
+        Desde: Date;
+        Hasta: Date;
+        FechaTarea: Date;
+        IncluirCerradas: Boolean;
+        Txt: Text;
+        TipoTxt: Text;
+        Codigo: Code[20];
+        RecId: RecordId;
+    begin
+        Desde := 0D;
+        Hasta := 99991231D;
+        if JsonIn.ReadFrom(JsonText) then begin
+            if JsonIn.Get('desde', JsonToken) then
+                Desde := DT2Date(Procesos_GTask.ParseFechaFromJson(JsonToken.AsValue().AsText()));
+            if JsonIn.Get('hasta', JsonToken) then
+                Hasta := DT2Date(Procesos_GTask.ParseFechaFromJson(JsonToken.AsValue().AsText()));
+            if JsonIn.Get('incluirCerradas', JsonToken) then
+                IncluirCerradas := JsonToken.AsValue().AsBoolean();
+        end;
+        if Desde = 0D then
+            Desde := 0D;
+        if Hasta = 0D then
+            Hasta := 99991231D;
+
+        Clear(JsonArray);
+        UserTask.Reset();
+        UserTask.SetRange(TipoTarea, TipoTareaCrearDosier());
+        if not IncluirCerradas then
+            UserTask.SetFilter(Estado, '%1|%2', UserTask.Estado::Pendiente, UserTask.Estado::"En Proceso");
+        if UserTask.FindSet() then
+            repeat
+                FechaTarea := FechaInicioTareaDosier(UserTask);
+                if (Desde <> 0D) and (FechaTarea <> 0D) and (FechaTarea < Desde) then
+                    continue;
+                if (Hasta <> 99991231D) and (FechaTarea <> 0D) and (FechaTarea > Hasta) then
+                    continue;
+
+                Clear(Resource);
+                Clear(Emplaz);
+                RecId := UserTask.Id_record;
+                TipoTxt := '';
+                Codigo := '';
+                if RecId.TableNo = Database::Resource then begin
+                    if Resource.Get(RecId) then begin
+                        TipoTxt := 'recurso';
+                        Codigo := Resource."No.";
+                    end;
+                end else
+                    if RecId.TableNo = Database::Emplazamientos then
+                        if Emplaz.Get(RecId) then begin
+                            TipoTxt := 'emplaz';
+                            Codigo := Emplaz."Nº Emplazamiento";
+                        end;
+
+                Clear(JsonLinea);
+                JsonLinea.Add('id_user_task', UserTask.ID);
+                JsonLinea.Add('no', UserTask."No.");
+                JsonLinea.Add('titulo', UserTask.Title);
+                JsonLinea.Add('descripcion', UserTask.Title);
+                JsonLinea.Add('estado_tarea', Format(UserTask.Estado));
+                JsonLinea.Add('tipo_tarea', UserTask.TipoTarea);
+                JsonLinea.Add('fecha', FechaTarea);
+                JsonLinea.Add('fecha_proximo_mantenimiento', FechaTarea);
+                JsonLinea.Add('tipo', TipoTxt);
+                JsonLinea.Add('codigo', Codigo);
+                JsonLinea.Add('id_gtask', UserTask.Id_Tarea);
+                if TipoTxt = 'recurso' then begin
+                    JsonLinea.Add('origen', 'recurso');
+                    JsonLinea.Add('categoria', 'recursos');
+                    JsonLinea.Add('no_recurso', Resource."No.");
+                    JsonLinea.Add('tipo_recurso', Resource."Tipo Recurso");
+                    JsonLinea.Add('no_emplazamiento', Resource."Nº Emplazamiento");
+                    JsonLinea.Add('ubicacion', Resource.Ubicación);
+                    JsonLinea.Add('municipio', Resource.Municipio);
+                    JsonLinea.Add('zona', Resource.Zona);
+                    JsonLinea.Add('tipos_recurso', Resource."Tipo Recurso");
+                end else
+                    if TipoTxt = 'emplaz' then begin
+                        JsonLinea.Add('origen', 'emplaz');
+                        JsonLinea.Add('categoria', CategoriaCalendarioEmplaz(Emplaz));
+                        JsonLinea.Add('no_emplazamiento', Emplaz."Nº Emplazamiento");
+                        JsonLinea.Add('tipo_emplazamiento', Format(Emplaz."Tipo Emplazamiento"));
+                        JsonLinea.Add('ubicacion', Emplaz."Ubicación");
+                        JsonLinea.Add('municipio', Emplaz."Municipio emplazamiento");
+                        JsonLinea.Add('zona', Emplaz.Zona);
+                    end else begin
+                        JsonLinea.Add('origen', 'tarea_dosier');
+                        JsonLinea.Add('categoria', 'recursos');
+                    end;
+                JsonArray.Add(JsonLinea);
+            until UserTask.Next() = 0;
+
+        Clear(JsonRoot);
+        JsonRoot.Add('value', JsonArray.AsToken());
+        JsonRoot.WriteTo(Txt);
+        exit(Txt);
+    end;
+
+    local procedure FechaInicioTareaDosier(UserTask: Record "User Task"): Date
+    begin
+        if UserTask."Start DateTime" <> 0DT then
+            exit(DT2Date(UserTask."Start DateTime"));
+        if UserTask."Due DateTime" <> 0DT then
+            exit(DT2Date(UserTask."Due DateTime"));
+        exit(0D);
+    end;
+
+    local procedure CategoriaCalendarioEmplaz(Emplaz: Record Emplazamientos): Text
+    begin
+        case Emplaz."Tipo Emplazamiento" of
+            Emplaz."Tipo Emplazamiento"::Opis:
+                exit('paradas_bus');
+            Emplaz."Tipo Emplazamiento"::Vallas:
+                exit('vallas');
+            else
+                exit('otros');
+        end;
     end;
 
     local procedure TryGetEmplazamientoRecurso(NEmplaz: Code[20]; var Emplaz: Record Emplazamientos): Boolean
@@ -14513,12 +14663,24 @@ codeunit 7001148 GTask
         exit(IdUserTaskCrearDosierAbierta(IdRegistro) <> 0);
     end;
 
+    local procedure ExisteTareaCrearDosierAbiertaEnEmpresa(IdRegistro: RecordId; Empresa: Text): Boolean
+    begin
+        exit(IdUserTaskCrearDosierAbiertaEnEmpresa(IdRegistro, Empresa) <> 0);
+    end;
+
     local procedure IdUserTaskCrearDosierAbierta(IdRegistro: RecordId): Integer
+    begin
+        exit(IdUserTaskCrearDosierAbiertaEnEmpresa(IdRegistro, CompanyName));
+    end;
+
+    local procedure IdUserTaskCrearDosierAbiertaEnEmpresa(IdRegistro: RecordId; Empresa: Text): Integer
     var
         UserTask: Record "User Task";
     begin
         if IdRegistro.TableNo = 0 then
             exit(0);
+        if (Empresa <> '') and (Empresa <> CompanyName) then
+            UserTask.ChangeCompany(Empresa);
         UserTask.Reset();
         UserTask.SetRange(Id_record, IdRegistro);
         UserTask.SetRange(TipoTarea, TipoTareaCrearDosier());
@@ -14551,12 +14713,16 @@ codeunit 7001148 GTask
         if LowerCase(TipoTxt) = 'recurso' then begin
             if RecId.TableNo <> Database::Resource then
                 exit(false);
+            if UserTask.CurrentCompany <> '' then
+                Resource.ChangeCompany(UserTask.CurrentCompany);
             if not Resource.Get(RecId) then
                 exit(false);
             exit(Resource."No." = Codigo);
         end;
         if RecId.TableNo <> Database::Emplazamientos then
             exit(false);
+        if UserTask.CurrentCompany <> '' then
+            Emplaz.ChangeCompany(UserTask.CurrentCompany);
         if not Emplaz.Get(RecId) then
             exit(false);
         exit(Emplaz."Nº Emplazamiento" = Codigo);
@@ -14643,15 +14809,30 @@ codeunit 7001148 GTask
         ListadeCorreos: Text;
         NoRecurso: Code[20];
         Titulo: Text;
+        EmpresaDestino: Text;
     begin
-        Gtask.CrearCategorias(CompanyName);
+        if EsParada and (Emplaz.CurrentCompany <> '') then
+            EmpresaDestino := Emplaz.CurrentCompany
+        else if (not EsParada) and (Resource.CurrentCompany <> '') then
+            EmpresaDestino := Resource.CurrentCompany
+        else
+            EmpresaDestino := CompanyName;
+
+        Gtask.CrearCategorias(EmpresaDestino);
         Incidencia.Init();
+        if EmpresaDestino <> CompanyName then begin
+            Incidencia.Empresa := CopyStr(EmpresaDestino, 1, MaxStrLen(Incidencia.Empresa));
+            UserTask.ChangeCompany(EmpresaDestino);
+        end;
+        UserTask.Init();
+        // Object Type antes que Object ID; asignación directa (Validate fuerza AllObj).
+        UserTask."Object Type" := UserTask."Object Type"::Page;
         if EsParada then begin
             RecRef.GetTable(Emplaz);
             if Emplaz."Tipo Emplazamiento" = Emplaz."Tipo Emplazamiento"::Opis then
-                UserTask.Validate("Object ID", Page::"Ficha Parada Bus")
+                UserTask."Object ID" := Page::"Ficha Parada Bus"
             else
-                UserTask.Validate("Object ID", Page::"Ficha emplazamiento");
+                UserTask."Object ID" := Page::"Ficha emplazamiento";
             Incidencia."Tipo Elemento" := Incidencia."Tipo Elemento"::Parada;
             Incidencia.Recurso := Emplaz."Nº Emplazamiento";
             if Emplaz."Tipo Emplazamiento" = Emplaz."Tipo Emplazamiento"::Opis then
@@ -14662,14 +14843,13 @@ codeunit 7001148 GTask
             NoRecurso := Emplaz."Nº Emplazamiento";
         end else begin
             RecRef.GetTable(Resource);
-            UserTask.Validate("Object ID", Page::"Resource Card");
+            UserTask."Object ID" := Page::"Resource Card";
             Incidencia."Tipo Elemento" := Incidencia."Tipo Elemento"::Recurso;
             Incidencia.Recurso := Resource."No.";
             Incidencia."User Task Group" := 'MTO';
             Titulo := TituloTareaCrearDosierRecurso(Resource);
             NoRecurso := Resource."No.";
         end;
-        UserTask."Object Type" := UserTask."Object Type"::Page;
         UserTask.Id_record := RecRef.RecordId;
 
         Incidencia."SubTipo Incidencia" := Incidencia."SubTipo Incidencia"::Mantenimiento;
@@ -14688,10 +14868,10 @@ codeunit 7001148 GTask
         UserTask."Due DateTime" := CreateDateTime(FechaTarea, 130000T);
         UserTask.Validate(Priority, UserTask.Priority::High);
         UserTask.Estado := UserTask.Estado::Pendiente;
-        UserTask.Insert(true);
+        UserTask.Insert(false);
         UserTask."No." := Format(UserTask.ID);
         UserTask.IdQr := CopyStr('D_' + UserTask."No.", 1, MaxStrLen(UserTask.IdQr));
-        UserTask.Modify(true);
+        UserTask.Modify(false);
         Commit();
 
         JobSetup.Get();
@@ -14707,43 +14887,53 @@ codeunit 7001148 GTask
         Procesos_GTask: Codeunit Procesos_GTask;
         FechaProx: Date;
         EsParada: Boolean;
+        EmpresaTarea: Text;
     begin
         EsParada := UserTask.Id_record.TableNo = Database::Emplazamientos;
+        EmpresaTarea := UserTask.CurrentCompany;
+        if EmpresaTarea = '' then
+            EmpresaTarea := CompanyName;
 
-        ActualizarProximoMantenimientoDesdeZona(Emplaz, Resource, WorkDate());
-        if EsParada then begin
-            Emplaz.Get(UserTask.Id_record);
-            FechaProx := Emplaz."Fecha Próximo Mantenimiento";
-        end else begin
-            Resource.Get(UserTask.Id_record);
-            FechaProx := Resource."Fecha Próximo Mantenimiento";
+        if EmpresaTarea <> CompanyName then begin
+            Emplaz.ChangeCompany(EmpresaTarea);
+            Resource.ChangeCompany(EmpresaTarea);
         end;
+
+        if EsParada then
+            Emplaz.Get(UserTask.Id_record)
+        else
+            Resource.Get(UserTask.Id_record);
+        FechaProx := AplicarFechasMantenimientoTrasDosier(EsParada, Emplaz, Resource, WorkDate());
 
         UserTask.Validate(Estado, UserTask.Estado::Finalizado);
         UserTask."Percent Complete" := 100;
         UserTask.SiguienteOcurrenciaCreada := true;
         UserTask.Modify(true);
         if UserTask.Id_Tarea <> '' then
-            Procesos_GTask.UpdateTaskGtask(UserTask.Id_Tarea, UserTask.ID);
+            Procesos_GTask.UpdateTaskGtaskEnEmpresa(UserTask.Id_Tarea, UserTask.ID, EmpresaTarea);
 
         if FechaProx = 0D then
             exit;
         if EsParada then begin
-            if not ExisteTareaCrearDosierAbierta(Emplaz.RecordId) then
+            if not ExisteTareaCrearDosierAbiertaEnEmpresa(Emplaz.RecordId, EmpresaTarea) then
                 CrearUserTaskCrearDosierInterno(Emplaz, Resource, true, FechaProx);
         end else begin
-            if not ExisteTareaCrearDosierAbierta(Resource.RecordId) then
+            if not ExisteTareaCrearDosierAbiertaEnEmpresa(Resource.RecordId, EmpresaTarea) then
                 CrearUserTaskCrearDosierInterno(Emplaz, Resource, false, FechaProx);
         end;
     end;
 
-    local procedure ResolverEmplazYRecursoDesdeUserTask(UserTask: Record "User Task"; var Emplaz: Record Emplazamientos; var Resource: Record Resource)
+    local procedure ResolverEmplazYRecursoDesdeUserTask(var UserTask: Record "User Task"; var Emplaz: Record Emplazamientos; var Resource: Record Resource)
     var
         IncidenciaTmp: Record Incidencias;
         TipoRecurso: Code[20];
     begin
         Clear(Emplaz);
         Resource.Init();
+        if UserTask.CurrentCompany <> '' then begin
+            Emplaz.ChangeCompany(UserTask.CurrentCompany);
+            Resource.ChangeCompany(UserTask.CurrentCompany);
+        end;
         case UserTask.Id_record.TableNo of
             Database::Emplazamientos:
                 Emplaz.Get(UserTask.Id_record);
@@ -14942,8 +15132,11 @@ codeunit 7001148 GTask
         if not Usuario."Puede crear dosieres" then
             Error('El usuario de GTask %1 no tiene permiso para crear dosieres.', IdGtask);
 
-        if IdUserTaskBC <> 0 then
+        if IdUserTaskBC <> 0 then begin
+            if (EmpresaRecurso <> '') and (EmpresaRecurso <> CompanyName) then
+                UserTask.ChangeCompany(EmpresaRecurso);
             ValidarUserTaskCrearDosier(IdUserTaskBC, TipoTxt, Codigo, UserTask);
+        end;
 
         Incidencia.Init();
         Incidencia."Es Peticion" := false;
@@ -14992,6 +15185,8 @@ codeunit 7001148 GTask
         CreateIncidencia(Incidencia);
 
         if IdUserTaskBC <> 0 then begin
+            if (EmpresaRecurso <> '') and (EmpresaRecurso <> CompanyName) then
+                UserTask.ChangeCompany(EmpresaRecurso);
             UserTask.Get(IdUserTaskBC);
             ResolverEmplazYRecursoDesdeUserTask(UserTask, Emplaz, Resource);
             FinalizarUserTaskTrasCrearDosier(UserTask, Emplaz, Resource);
@@ -15012,6 +15207,140 @@ codeunit 7001148 GTask
                 JsonOut.Add('id_user_task_cerrada', Format(IdUserTaskBC));
         end;
         JsonOut.Add('mensaje', StrSubstNo('Dosier creado: %1', Incidencia."No."));
+        JsonOut.WriteTo(Txt);
+        exit(Txt);
+    end;
+
+    /// <summary>
+    /// Calcula y guarda la próxima fecha de mantenimiento tras un dosier.
+    /// Con periodicidad en ficha (recurso o parada) usa CalcDate + día laborable; si no, usa la zona de mantenimiento.
+    /// </summary>
+    local procedure AplicarFechasMantenimientoTrasDosier(EsParada: Boolean; var Emplaz: Record Emplazamientos; var Resource: Record Resource; FechaUltimo: Date): Date
+    var
+        Periodicidad: DateFormula;
+        FechaProx: Date;
+    begin
+        if FechaUltimo = 0D then
+            FechaUltimo := WorkDate();
+
+        Periodicidad := ObtenerPeriodicidadMantenimiento(Emplaz, Resource);
+        if Format(Periodicidad) = '' then begin
+            ActualizarProximoMantenimientoDesdeZona(Emplaz, Resource, FechaUltimo);
+            if EsParada then
+                exit(Emplaz."Fecha Próximo Mantenimiento");
+            exit(Resource."Fecha Próximo Mantenimiento");
+        end;
+
+        FechaProx := CalcDate(Periodicidad, FechaUltimo);
+        while not EsDiaLaborable(FechaProx) do
+            FechaProx := FechaProx + 1;
+
+        if EsParada then begin
+            Emplaz."Último Mantenimiento" := FechaUltimo;
+            Emplaz."Bajo Mantenimiento" := false;
+            Emplaz."Fecha Próximo Mantenimiento" := FechaProx;
+            Emplaz.Modify(true);
+        end else begin
+            Resource."Último Mantenimiento" := FechaUltimo;
+            Resource."Bajo Mantenimiento" := false;
+            Resource."Fecha Próximo Mantenimiento" := FechaProx;
+            Resource.Modify(true);
+        end;
+        exit(FechaProx);
+    end;
+
+    /// <summary>
+    /// Regenera la siguiente tarea «Crear dosier» de un recurso o emplazamiento (de la empresa indicada).
+    /// Actualiza fechas de mantenimiento y deja una única tarea abierta con la fecha correcta (reprograma o crea).
+    /// JSON: { "tipo": "recurso"|"emplaz", "codigo": "22-5646-01", "empresa": "Grepsa" }
+    /// </summary>
+    [ServiceEnabled]
+    procedure PostRegenerarTareaCrearDosier(JsonText: Text): Text
+    var
+        JsonIn: JsonObject;
+        JsonToken: JsonToken;
+        JsonOut: JsonObject;
+        Resource: Record Resource;
+        Emplaz: Record Emplazamientos;
+        UserTask: Record "User Task";
+        Incidencia: Record Incidencias;
+        Procesos_GTask: Codeunit Procesos_GTask;
+        TipoTxt: Text;
+        Codigo: Code[20];
+        EmpresaRecurso: Text;
+        Empresa: Text;
+        EsParada: Boolean;
+        FechaProx: Date;
+        IdAbierta: Integer;
+        Accion: Text;
+        TipoRecurso: Code[20];
+        RecId: RecordId;
+        Txt: Text;
+    begin
+        if not JsonIn.ReadFrom(JsonText) then
+            Error('JSON no válido.');
+        if JsonIn.Get('tipo', JsonToken) then
+            TipoTxt := LowerCase(JsonToken.AsValue().AsText());
+        if JsonIn.Get('codigo', JsonToken) then
+            Codigo := CopyStr(JsonToken.AsValue().AsText(), 1, MaxStrLen(Codigo));
+        if JsonIn.Get('empresa', JsonToken) then
+            EmpresaRecurso := JsonToken.AsValue().AsText();
+
+        if Codigo = '' then
+            Error('Falta el código del recurso o emplazamiento.');
+
+        if TipoTxt = 'recurso' then begin
+            if not BuscarRecursoDosier(Codigo, EmpresaRecurso, Resource) then
+                Error('No existe el recurso %1.', Codigo);
+            Empresa := Resource.CurrentCompany;
+            if Empresa = '' then
+                Empresa := CompanyName;
+            Incidencia.Init();
+            Incidencia."Tipo Elemento" := Incidencia."Tipo Elemento"::Recurso;
+            Incidencia.Recurso := Resource."No.";
+            Incidencia.Empresa := CopyStr(Empresa, 1, MaxStrLen(Incidencia.Empresa));
+            if not ObtenerEmplazamientoDesdeIncidencia(Incidencia, Emplaz, TipoRecurso) then
+                Clear(Emplaz);
+            EsParada := false;
+            RecId := Resource.RecordId;
+        end else begin
+            if not BuscarEmplazamientoDosier(Codigo, EmpresaRecurso, Emplaz) then
+                Error('No existe el emplazamiento %1.', Codigo);
+            Empresa := Emplaz.CurrentCompany;
+            if Empresa = '' then
+                Empresa := CompanyName;
+            Resource.Init();
+            EsParada := true;
+            RecId := Emplaz.RecordId;
+        end;
+
+        FechaProx := AplicarFechasMantenimientoTrasDosier(EsParada, Emplaz, Resource, WorkDate());
+        if FechaProx = 0D then
+            Error('No se puede calcular la próxima fecha de %1 (falta periodicidad o zona de mantenimiento).', Codigo);
+
+        IdAbierta := IdUserTaskCrearDosierAbiertaEnEmpresa(RecId, Empresa);
+        if IdAbierta <> 0 then begin
+            UserTask.ChangeCompany(Empresa);
+            UserTask.Get(IdAbierta);
+            UserTask."Start DateTime" := CreateDateTime(FechaProx, 080000T);
+            UserTask."Due DateTime" := CreateDateTime(FechaProx, 130000T);
+            UserTask.Modify(false);
+            if UserTask.Id_Tarea <> '' then
+                Procesos_GTask.UpdateTaskGtaskEnEmpresa(UserTask.Id_Tarea, UserTask.ID, Empresa);
+            Accion := 'reprogramada';
+        end else begin
+            CrearUserTaskCrearDosierInterno(Emplaz, Resource, EsParada, FechaProx);
+            IdAbierta := IdUserTaskCrearDosierAbiertaEnEmpresa(RecId, Empresa);
+            Accion := 'creada';
+        end;
+
+        Clear(JsonOut);
+        JsonOut.Add('success', true);
+        JsonOut.Add('accion', Accion);
+        JsonOut.Add('empresa', Empresa);
+        JsonOut.Add('codigo', Codigo);
+        JsonOut.Add('fecha_proximo_mantenimiento', Format(FechaProx, 0, '<Day,2>/<Month,2>/<Year4>'));
+        JsonOut.Add('id_user_task', IdAbierta);
         JsonOut.WriteTo(Txt);
         exit(Txt);
     end;
