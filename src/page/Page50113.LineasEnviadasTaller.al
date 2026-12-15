@@ -279,18 +279,11 @@ page 50113 "Lineas Enviadas Taller"
                     ApplicationArea = All;
                     Caption = 'Observaciones';
                     ToolTip = 'Observaciones de la línea de compra';
-                    Editable = true;
+                    Editable = EditableObservaciones;
                     StyleExpr = Color;
                     trigger OnValidate()
-                    var
-                        PurchaseLine: Record "Purchase Line";
                     begin
-                        if Rec."Observaciones" <> '' then begin
-                            PurchaseLine.ChangeCompany(Rec."Empresa");
-                            if not PurchaseLine.Get(Rec."Document Type", Rec."Document No.", Rec."Line No.") then Exit;
-                            PurchaseLine.Validate("Observaciones", Rec."Observaciones");
-                            PurchaseLine.Modify();
-                        end;
+                        GuardarObservacionesEnLineaCompra();
                     end;
                 }
                 field("Expected Receipt Date"; Rec."Expected Receipt Date")
@@ -353,18 +346,11 @@ page 50113 "Lineas Enviadas Taller"
                     ApplicationArea = All;
                     Caption = 'Observaciones Taller';
                     ToolTip = 'Observaciones de la línea de compra';
-                    Editable = true;
+                    Editable = EditableObservaciones;
                     StyleExpr = Color;
                     trigger OnValidate()
-                    var
-                        PurchaseLine: Record "Purchase Line";
                     begin
-                        if Rec."Observaciones" <> '' then begin
-                            PurchaseLine.ChangeCompany(Rec."Empresa");
-                            if not PurchaseLine.Get(Rec."Document Type", Rec."Document No.", Rec."Line No.") then Exit;
-                            PurchaseLine.Validate("Observaciones Taller", Rec."Observaciones Taller");
-                            PurchaseLine.Modify();
-                        end;
+                        GuardarObservacionesTallerEnLineaCompra();
                     end;
                 }
 
@@ -534,11 +520,13 @@ page 50113 "Lineas Enviadas Taller"
     var
         DescriptionProyecto: Text;
         Color: Text;
+        EditableObservaciones: Boolean;
 
     trigger OnAfterGetRecord()
     var
         PurchaseHeader: Record "Purchase Header";
     begin
+        EditableObservaciones := not Rec."Validar Cantidad recibida";
         if Rec."Urgente" then
             Color := 'Unfavorable'
         else
@@ -551,6 +539,32 @@ page 50113 "Lineas Enviadas Taller"
         else
             DescriptionProyecto := '';
 
+    end;
+
+    local procedure GuardarObservacionesEnLineaCompra()
+    var
+        PurchaseLine: Record "Purchase Line";
+    begin
+        if Rec."Validar Cantidad recibida" then
+            Error('No se pueden modificar las observaciones cuando la cantidad recibida está validada.');
+        PurchaseLine.ChangeCompany(Rec."Empresa");
+        if not PurchaseLine.Get(Rec."Document Type", Rec."Document No.", Rec."Line No.") then
+            exit;
+        PurchaseLine.Validate("Observaciones", Rec."Observaciones");
+        PurchaseLine.Modify(true);
+    end;
+
+    local procedure GuardarObservacionesTallerEnLineaCompra()
+    var
+        PurchaseLine: Record "Purchase Line";
+    begin
+        if Rec."Validar Cantidad recibida" then
+            Error('No se pueden modificar las observaciones cuando la cantidad recibida está validada.');
+        PurchaseLine.ChangeCompany(Rec."Empresa");
+        if not PurchaseLine.Get(Rec."Document Type", Rec."Document No.", Rec."Line No.") then
+            exit;
+        PurchaseLine.Validate("Observaciones Taller", Rec."Observaciones Taller");
+        PurchaseLine.Modify(true);
     end;
 
     local procedure NombreProveedor(VendorNo: Code[20]): Text[100]
@@ -596,6 +610,7 @@ page 50113 "Lineas Enviadas Taller"
                 repeat
                     Rec.Init();
                     Rec := PurchaseLine;
+                    Rec."Empresa" := Company.Name;
                     if Rec."Fecha Fijación" = 0D then begin
                         if PurchaseHeader.Get(PurchaseLine."Document Type", PurchaseLine."Document No.") then begin
                             JobPlanningLine.SetRange("Job No.", PurchaseHeader."Nº Proyecto");
