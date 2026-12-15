@@ -64,7 +64,9 @@ powershell -ExecutionPolicy Bypass -File ".vscode\Build-And-CopyAppToMalla.ps1" 
 ```
 
 - Destino: `C:\apps\Malla`
-- El runner crea tarea **publish** (`auto_schedule`) y, si la versión es mayor que el catálogo MyBeLic (on-prem), **upgrade** +5 min después.
+- El runner crea tarea **publish** (`auto_schedule`) y, si la versión es mayor que el catálogo MyBeLic (on-prem), **upgrade** +5 min después del `run_at` del publish.
+- **On-prem (orden BC):** publish del `.app` → **Sync-NAVApp** → **Start-NAVAppDataUpgrade**. La tarea programada `upgrade` en MyBeLic ejecuta **sync y luego upgrade** en la misma acción; no lances upgrade manual antes de que el publish haya terminado.
+- Si falla el upgrade con *schema version* inferior a la del paquete, ejecuta antes una tarea **sync** en el panel o espera al publish programado.
 - **No** volver a copiar si el script ya respondió OK. **No** hacer copia manual de verificación.
 
 Urgente (solo si lo piden):
