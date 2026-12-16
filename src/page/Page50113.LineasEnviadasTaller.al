@@ -283,7 +283,7 @@ page 50113 "Lineas Enviadas Taller"
                     StyleExpr = Color;
                     trigger OnValidate()
                     begin
-                        GuardarObservacionesEnLineaCompra();
+                        PersistirObservacionesLineaCompra(Rec, true);
                     end;
                 }
                 field("Expected Receipt Date"; Rec."Expected Receipt Date")
@@ -350,7 +350,7 @@ page 50113 "Lineas Enviadas Taller"
                     StyleExpr = Color;
                     trigger OnValidate()
                     begin
-                        GuardarObservacionesTallerEnLineaCompra();
+                        PersistirObservacionesLineaCompra(Rec, true);
                     end;
                 }
 
@@ -517,6 +517,18 @@ page 50113 "Lineas Enviadas Taller"
         CargarLineas();
     end;
 
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        PersistirObservacionesLineaCompra(Rec, false);
+        exit(true);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        if (xRec."Line No." <> 0) and (xRec."Document No." <> '') then
+            PersistirObservacionesLineaCompra(xRec, false);
+    end;
+
     var
         DescriptionProyecto: Text;
         Color: Text;
@@ -541,30 +553,49 @@ page 50113 "Lineas Enviadas Taller"
 
     end;
 
-    local procedure GuardarObservacionesEnLineaCompra()
+    local procedure PersistirObservacionesLineaCompra(Buffer: Record "Purchase Line"; RaiseErrors: Boolean)
     var
         PurchaseLine: Record "Purchase Line";
+        Empresa: Text[30];
+        Cambio: Boolean;
     begin
-        if Rec."Validar Cantidad recibida" then
-            Error('No se pueden modificar las observaciones cuando la cantidad recibida está validada.');
-        PurchaseLine.ChangeCompany(Rec."Empresa");
-        if not PurchaseLine.Get(Rec."Document Type", Rec."Document No.", Rec."Line No.") then
+        if Buffer."Line No." = 0 then
             exit;
-        PurchaseLine.Validate("Observaciones", Rec."Observaciones");
-        PurchaseLine.Modify(true);
-    end;
+        if Buffer."Validar Cantidad recibida" then begin
+            if RaiseErrors then
+                Error('No se pueden modificar las observaciones cuando la cantidad recibida está validada.');
+            exit;
+        end;
 
-    local procedure GuardarObservacionesTallerEnLineaCompra()
-    var
-        PurchaseLine: Record "Purchase Line";
-    begin
-        if Rec."Validar Cantidad recibida" then
-            Error('No se pueden modificar las observaciones cuando la cantidad recibida está validada.');
-        PurchaseLine.ChangeCompany(Rec."Empresa");
-        if not PurchaseLine.Get(Rec."Document Type", Rec."Document No.", Rec."Line No.") then
+        Empresa := Buffer."Empresa";
+        if Empresa = '' then begin
+            if RaiseErrors then
+                Error(
+                  'No se puede guardar: falta la empresa en la línea %1 / %2. Pulse Cargar Líneas de nuevo.',
+                  Buffer."Document No.", Buffer."Line No.");
             exit;
-        PurchaseLine.Validate("Observaciones Taller", Rec."Observaciones Taller");
-        PurchaseLine.Modify(true);
+        end;
+
+        PurchaseLine.ChangeCompany(Empresa);
+        if not PurchaseLine.Get(Buffer."Document Type", Buffer."Document No.", Buffer."Line No.") then begin
+            if RaiseErrors then
+                Error(
+                  'No se encontró la línea de compra %1 %2 (línea %3) en la empresa %4.',
+                  Buffer."Document Type", Buffer."Document No.", Buffer."Line No.", Empresa);
+            exit;
+        end;
+
+        Cambio := false;
+        if PurchaseLine."Observaciones" <> Buffer."Observaciones" then begin
+            PurchaseLine."Observaciones" := Buffer."Observaciones";
+            Cambio := true;
+        end;
+        if PurchaseLine."Observaciones Taller" <> Buffer."Observaciones Taller" then begin
+            PurchaseLine."Observaciones Taller" := Buffer."Observaciones Taller";
+            Cambio := true;
+        end;
+        if Cambio then
+            PurchaseLine.Modify(false);
     end;
 
     local procedure NombreProveedor(VendorNo: Code[20]): Text[100]
@@ -589,6 +620,8 @@ page 50113 "Lineas Enviadas Taller"
         PurchaseHeader: Record "Purchase Header";
         Company: Record Company;
     begin
+        if Rec."Line No." <> 0 then
+            PersistirObservacionesLineaCompra(Rec, false);
         Rec.Reset();
         Rec.DeleteAll();
 
