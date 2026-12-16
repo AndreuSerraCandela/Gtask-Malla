@@ -16,7 +16,8 @@
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true,
             "port": 7049,
-            "debugServer": 7049
+            "debugServer": 7049,
+            "preLaunchTask": "Use BC27 manifest"
         },
         {
             "type": "al",
@@ -34,9 +35,9 @@
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true,
             "port": 49049,
-            "debugServer": 49049
-        }
-        ,
+            "debugServer": 49049,
+            "preLaunchTask": "Use BC27 manifest"
+        },
         {
             "type": "al",
             "request": "launch",
@@ -53,7 +54,26 @@
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true,
             "port": 49049,
-            "debugServer": 49049
+            "debugServer": 49049,
+            "preLaunchTask": "Use BC27 manifest"
+        },
+        {
+            "type": "al",
+            "request": "launch",
+            "name": "local BC290",
+            "server": "http://localhost:38080/BC290",
+            "serverInstance": "BC290",
+            "authentication": "Windows",
+            "tenant": "default",
+            "environmentType": "OnPrem",
+            "schemaUpdateMode": "ForceSync",
+            "breakOnError": true,
+            "launchBrowser": true,
+            "enableLongRunningSqlStatements": true,
+            "enableSqlInformationDebugger": true,
+            "port": 37049,
+            "debugServer": 37049,
+            "preLaunchTask": "Use BC29 manifest"
         }
     ]
 }

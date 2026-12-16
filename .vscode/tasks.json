@@ -61,6 +61,26 @@
                 "panel": "shared",
                 "focus": true
             }
+        },
+        {
+            "label": "Use BC27 manifest",
+            "type": "shell",
+            "command": "Copy-Item -Path '${workspaceFolder}/app.bc27.json' -Destination '${workspaceFolder}/app.json' -Force; (Get-Content '${workspaceFolder}/.vscode/settings.json' -Raw) -replace '\\.alpackages/bc29', '.alpackages/bc27' | Set-Content '${workspaceFolder}/.vscode/settings.json' -NoNewline",
+            "presentation": {
+                "reveal": "silent",
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Use BC29 manifest",
+            "type": "shell",
+            "command": "Copy-Item -Path '${workspaceFolder}/app.bc29.json' -Destination '${workspaceFolder}/app.json' -Force; (Get-Content '${workspaceFolder}/.vscode/settings.json' -Raw) -replace '\\.alpackages/bc27', '.alpackages/bc29' | Set-Content '${workspaceFolder}/.vscode/settings.json' -NoNewline",
+            "presentation": {
+                "reveal": "silent",
+                "panel": "shared"
+            },
+            "problemMatcher": []
         }
     ]
 }
