@@ -175,6 +175,7 @@ page 50113 "Lineas Enviadas Taller"
                     Caption = 'Validar Cantidad recibida';
                     ToolTip = 'Indica si la línea de compra ha sido validada por la cantidad recibida';
                     Importance = Promoted;
+                    Editable = EditableValidarCantidadRecibida;
                     StyleExpr = Color;
                     trigger OnValidate()
                     var
@@ -533,12 +534,15 @@ page 50113 "Lineas Enviadas Taller"
         DescriptionProyecto: Text;
         Color: Text;
         EditableObservaciones: Boolean;
+        EditableValidarCantidadRecibida: Boolean;
+        ModoHistorico: Boolean;
 
     trigger OnAfterGetRecord()
     var
         PurchaseHeader: Record "Purchase Header";
     begin
         EditableObservaciones := not Rec."Validar Cantidad recibida";
+        EditableValidarCantidadRecibida := not ModoHistorico;
         if Rec."Urgente" then
             Color := 'Unfavorable'
         else
@@ -620,6 +624,7 @@ page 50113 "Lineas Enviadas Taller"
         PurchaseHeader: Record "Purchase Header";
         Company: Record Company;
     begin
+        ModoHistorico := Historico;
         if Rec."Line No." <> 0 then
             PersistirObservacionesLineaCompra(Rec, false);
         Rec.Reset();
