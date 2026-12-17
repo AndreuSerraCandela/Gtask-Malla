@@ -655,32 +655,28 @@ page 50113 "Lineas Enviadas Taller"
                             JobPlanningLine.SetRange("Job Task No.", PurchaseLine."Job Task No.");
                             JobPlanningLine.SetRange("Line No.", PurchaseLine."Linea de proyecto");
                             if JobPlanningLine.FindFirst() then
-                                Rec."Fecha Fijación" := JobPlanningLine."Planning Date"
+                                AsignarFechaFijacionSiValida(Rec, JobPlanningLine."Planning Date")
                             else begin
                                 JobPlanningLine.Reset();
                                 JobPlanningLine.SetRange("Job No.", PurchaseHeader."Nº Proyecto");
                                 JobPlanningLine.SetRange(Type, JobPlanningLine.Type::Resource);
                                 if JobPlanningLine.FindFirst() then
-                                    Rec."Fecha Fijación" := JobPlanningLine."Planning Date";
+                                    AsignarFechaFijacionSiValida(Rec, JobPlanningLine."Planning Date");
                             end;
                         end;
                     end;
                     if PurchaseHeader.Get(PurchaseLine."Document Type", PurchaseLine."Document No.") then
-                        Rec."Expected Receipt Date" := PurchaseHeader."Order Date";
-                    if Historico then begin
-                        if (PurchaseLine."Fecha Recepción" <> 0DT) and (DT2Date(PurchaseLine."Fecha Recepción") < Today) then
-                            Rec.Insert();
-                    end else
-                        if PurchaseLine."Fecha Recepción" <> 0DT then begin
-                            if (DT2Date(PurchaseLine."Fecha Recepción") >= Today) or
-                               (PurchaseLine."Cantidad Recibida" < PurchaseLine.Quantity) then
-                                Rec.Insert();
-                        end else
-                            Rec.Insert();
+                        if TryFechaEsValida(PurchaseHeader."Order Date") then
+                            Rec."Expected Receipt Date" := PurchaseHeader."Order Date";
+                    if DebeIncluirLineaEnListado(PurchaseLine, Historico) then begin
+                        NormalizarFechasLineaTaller(Rec);
+                        Rec.Insert();
+                    end;
                 until PurchaseLine.Next() = 0;
             end;
         until Company.Next() = 0;
-        rec.SetCurrentKey(Type, "No.", "Variant Code", "Drop Shipment", "Location Code", "Document Type", "Expected Receipt Date");
+        if not TryOrdenarLineasEnviadasTaller() then
+            Rec.Reset();
         CurrPage.Update(false);
     end;
 
@@ -727,5 +723,66 @@ page 50113 "Lineas Enviadas Taller"
         else
             exit('');
 
+    end;
+
+    local procedure DebeIncluirLineaEnListado(PurchaseLine: Record "Purchase Line"; Historico: Boolean): Boolean
+    var
+        FechaRecepcion: Date;
+    begin
+        if Historico then begin
+            if PurchaseLine."Fecha Recepción" = 0DT then
+                exit(false);
+            if not TryConvertirFechaRecepcion(PurchaseLine."Fecha Recepción", FechaRecepcion) then
+                exit(true);
+            exit(FechaRecepcion < Today);
+        end;
+        if PurchaseLine."Fecha Recepción" = 0DT then
+            exit(true);
+        if not TryConvertirFechaRecepcion(PurchaseLine."Fecha Recepción", FechaRecepcion) then
+            exit(true);
+        exit((FechaRecepcion >= Today) or (PurchaseLine."Cantidad Recibida" < PurchaseLine.Quantity));
+    end;
+
+    local procedure AsignarFechaFijacionSiValida(var BufferLine: Record "Purchase Line"; FechaFijacion: Date)
+    begin
+        if TryFechaEsValida(FechaFijacion) then
+            BufferLine."Fecha Fijación" := FechaFijacion;
+    end;
+
+    local procedure NormalizarFechasLineaTaller(var BufferLine: Record "Purchase Line")
+    var
+        FechaRecepcion: Date;
+    begin
+        if not TryFechaEsValida(BufferLine."Expected Receipt Date") then
+            BufferLine."Expected Receipt Date" := 0D;
+        if not TryFechaEsValida(BufferLine."Fecha Fijación") then
+            BufferLine."Fecha Fijación" := 0D;
+        if not TryFechaEsValida(BufferLine."Fecha Inclusión") then
+            BufferLine."Fecha Inclusión" := 0D;
+        if (BufferLine."Fecha Recepción" <> 0DT) and
+           not TryConvertirFechaRecepcion(BufferLine."Fecha Recepción", FechaRecepcion) then
+            BufferLine."Fecha Recepción" := 0DT;
+    end;
+
+    [TryFunction]
+    local procedure TryConvertirFechaRecepcion(FechaRecepcionDateTime: DateTime; var FechaRecepcion: Date)
+    begin
+        FechaRecepcion := DT2Date(FechaRecepcionDateTime);
+    end;
+
+    [TryFunction]
+    local procedure TryFechaEsValida(Fecha: Date)
+    var
+        FechaComprobada: Date;
+    begin
+        if Fecha = 0D then
+            exit;
+        FechaComprobada := CalcDate('<+0D>', Fecha);
+    end;
+
+    [TryFunction]
+    local procedure TryOrdenarLineasEnviadasTaller()
+    begin
+        Rec.SetCurrentKey(Type, "No.", "Variant Code", "Drop Shipment", "Location Code", "Document Type", "Expected Receipt Date");
     end;
 }
