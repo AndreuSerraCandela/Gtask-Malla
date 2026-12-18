@@ -644,36 +644,10 @@ page 50113 "Lineas Enviadas Taller"
             PurchaseLine.SetFilter("Line No.", '<>0');
             PurchaseLine.SetFilter(Description, '<>%1', '');
 
-            if PurchaseLine.FindSet() then begin
+            if PurchaseLine.FindSet() then
                 repeat
-                    Rec.Init();
-                    Rec := PurchaseLine;
-                    Rec."Empresa" := Company.Name;
-                    if Rec."Fecha Fijación" = 0D then begin
-                        if PurchaseHeader.Get(PurchaseLine."Document Type", PurchaseLine."Document No.") then begin
-                            JobPlanningLine.SetRange("Job No.", PurchaseHeader."Nº Proyecto");
-                            JobPlanningLine.SetRange("Job Task No.", PurchaseLine."Job Task No.");
-                            JobPlanningLine.SetRange("Line No.", PurchaseLine."Linea de proyecto");
-                            if JobPlanningLine.FindFirst() then
-                                AsignarFechaFijacionSiValida(Rec, JobPlanningLine."Planning Date")
-                            else begin
-                                JobPlanningLine.Reset();
-                                JobPlanningLine.SetRange("Job No.", PurchaseHeader."Nº Proyecto");
-                                JobPlanningLine.SetRange(Type, JobPlanningLine.Type::Resource);
-                                if JobPlanningLine.FindFirst() then
-                                    AsignarFechaFijacionSiValida(Rec, JobPlanningLine."Planning Date");
-                            end;
-                        end;
-                    end;
-                    if PurchaseHeader.Get(PurchaseLine."Document Type", PurchaseLine."Document No.") then
-                        if TryFechaEsValida(PurchaseHeader."Order Date") then
-                            Rec."Expected Receipt Date" := PurchaseHeader."Order Date";
-                    if DebeIncluirLineaEnListado(PurchaseLine, Historico) then begin
-                        NormalizarFechasLineaTaller(Rec);
-                        Rec.Insert();
-                    end;
+                    if not TryAgregarLineaListadoEnviadasTaller(PurchaseLine, Company.Name, Historico, PurchaseHeader, JobPlanningLine) then;
                 until PurchaseLine.Next() = 0;
-            end;
         until Company.Next() = 0;
         if not TryOrdenarLineasEnviadasTaller() then
             Rec.Reset();
@@ -725,49 +699,157 @@ page 50113 "Lineas Enviadas Taller"
 
     end;
 
-    local procedure DebeIncluirLineaEnListado(PurchaseLine: Record "Purchase Line"; Historico: Boolean): Boolean
-    var
-        FechaRecepcion: Date;
+    [TryFunction]
+    local procedure TryAgregarLineaListadoEnviadasTaller(PurchaseLine: Record "Purchase Line"; NombreEmpresa: Text[30]; Historico: Boolean; var PurchaseHeader: Record "Purchase Header"; var JobPlanningLine: Record "Job Planning Line")
     begin
-        if Historico then begin
-            if PurchaseLine."Fecha Recepción" = 0DT then
-                exit(false);
-            if not TryConvertirFechaRecepcion(PurchaseLine."Fecha Recepción", FechaRecepcion) then
-                exit(true);
-            exit(FechaRecepcion < Today);
-        end;
-        if PurchaseLine."Fecha Recepción" = 0DT then
-            exit(true);
-        if not TryConvertirFechaRecepcion(PurchaseLine."Fecha Recepción", FechaRecepcion) then
-            exit(true);
-        exit((FechaRecepcion >= Today) or (PurchaseLine."Cantidad Recibida" < PurchaseLine.Quantity));
+        Rec.Init();
+        Rec := PurchaseLine;
+        Rec."Empresa" := NombreEmpresa;
+        NormalizarFechasLineaTaller(Rec);
+        TryCompletarFechasLineaDesdePedidoYProyecto(Rec, PurchaseLine, PurchaseHeader, JobPlanningLine);
+        NormalizarFechasLineaTaller(Rec);
+        if not DebeIncluirLineaEnListado(PurchaseLine, Historico) then
+            exit;
+        Rec.Insert();
     end;
 
-    local procedure AsignarFechaFijacionSiValida(var BufferLine: Record "Purchase Line"; FechaFijacion: Date)
+    local procedure DebeIncluirLineaEnListado(PurchaseLine: Record "Purchase Line"; Historico: Boolean): Boolean
+    var
+        Incluir: Boolean;
     begin
-        if TryFechaEsValida(FechaFijacion) then
-            BufferLine."Fecha Fijación" := FechaFijacion;
+        if Historico then begin
+            if not TryEvaluarInclusionHistorico(PurchaseLine, Incluir) then
+                exit(false);
+            exit(Incluir);
+        end;
+        if not TryEvaluarInclusionModoActual(PurchaseLine, Incluir) then
+            exit(true);
+        exit(Incluir);
+    end;
+
+    [TryFunction]
+    local procedure TryEvaluarInclusionHistorico(var PurchaseLine: Record "Purchase Line"; var Incluir: Boolean)
+    var
+        FechaRecepcion: Date;
+        FechaRecepcionDateTime: DateTime;
+    begin
+        FechaRecepcionDateTime := PurchaseLine."Fecha Recepción";
+        if FechaRecepcionDateTime = 0DT then begin
+            Incluir := false;
+            exit;
+        end;
+        FechaRecepcion := DT2Date(FechaRecepcionDateTime);
+        Incluir := FechaRecepcion < Today;
+    end;
+
+    [TryFunction]
+    local procedure TryEvaluarInclusionModoActual(var PurchaseLine: Record "Purchase Line"; var Incluir: Boolean)
+    var
+        FechaRecepcion: Date;
+        FechaRecepcionDateTime: DateTime;
+    begin
+        FechaRecepcionDateTime := PurchaseLine."Fecha Recepción";
+        if FechaRecepcionDateTime = 0DT then begin
+            Incluir := true;
+            exit;
+        end;
+        FechaRecepcion := DT2Date(FechaRecepcionDateTime);
+        Incluir := (FechaRecepcion >= Today) or (PurchaseLine."Cantidad Recibida" < PurchaseLine.Quantity);
+    end;
+
+    [TryFunction]
+    local procedure TryCompletarFechasLineaDesdePedidoYProyecto(var BufferLine: Record "Purchase Line"; PurchaseLine: Record "Purchase Line"; var PurchaseHeader: Record "Purchase Header"; var JobPlanningLine: Record "Job Planning Line")
+    var
+        OrderDate: Date;
+        PlanningDate: Date;
+    begin
+        if BufferLine."Fecha Fijación" = 0D then
+            if PurchaseHeader.Get(PurchaseLine."Document Type", PurchaseLine."Document No.") then begin
+                JobPlanningLine.SetRange("Job No.", PurchaseHeader."Nº Proyecto");
+                JobPlanningLine.SetRange("Job Task No.", PurchaseLine."Job Task No.");
+                JobPlanningLine.SetRange("Line No.", PurchaseLine."Linea de proyecto");
+                if JobPlanningLine.FindFirst() then begin
+                    PlanningDate := JobPlanningLine."Planning Date";
+                    if TryFechaEsValida(PlanningDate) then
+                        BufferLine."Fecha Fijación" := PlanningDate;
+                end else begin
+                    JobPlanningLine.Reset();
+                    JobPlanningLine.SetRange("Job No.", PurchaseHeader."Nº Proyecto");
+                    JobPlanningLine.SetRange(Type, JobPlanningLine.Type::Resource);
+                    if JobPlanningLine.FindFirst() then begin
+                        PlanningDate := JobPlanningLine."Planning Date";
+                        if TryFechaEsValida(PlanningDate) then
+                            BufferLine."Fecha Fijación" := PlanningDate;
+                    end;
+                end;
+            end;
+        if PurchaseHeader.Get(PurchaseLine."Document Type", PurchaseLine."Document No.") then begin
+            OrderDate := PurchaseHeader."Order Date";
+            if TryFechaEsValida(OrderDate) then
+                BufferLine."Expected Receipt Date" := OrderDate;
+        end;
     end;
 
     local procedure NormalizarFechasLineaTaller(var BufferLine: Record "Purchase Line")
     var
-        FechaRecepcion: Date;
+        RecRef: RecordRef;
     begin
-        if not TryFechaEsValida(BufferLine."Expected Receipt Date") then
-            BufferLine."Expected Receipt Date" := 0D;
-        if not TryFechaEsValida(BufferLine."Fecha Fijación") then
-            BufferLine."Fecha Fijación" := 0D;
-        if not TryFechaEsValida(BufferLine."Fecha Inclusión") then
-            BufferLine."Fecha Inclusión" := 0D;
-        if (BufferLine."Fecha Recepción" <> 0DT) and
-           not TryConvertirFechaRecepcion(BufferLine."Fecha Recepción", FechaRecepcion) then
-            BufferLine."Fecha Recepción" := 0DT;
+        RecRef.GetTable(BufferLine);
+        NormalizarCampoFechaRecordRef(RecRef, BufferLine.FieldNo("Expected Receipt Date"));
+        NormalizarCampoFechaRecordRef(RecRef, BufferLine.FieldNo("Fecha Fijación"));
+        NormalizarCampoFechaRecordRef(RecRef, BufferLine.FieldNo("Fecha Inclusión"));
+        NormalizarCampoFechaRecepcionRecordRef(RecRef, BufferLine.FieldNo("Fecha Recepción"));
+        RecRef.SetTable(BufferLine);
+    end;
+
+    local procedure NormalizarCampoFechaRecordRef(var RecRef: RecordRef; FieldNo: Integer)
+    var
+        FieldRef: FieldRef;
+    begin
+        if TryValidarCampoFechaRecordRef(RecRef, FieldNo) then
+            exit;
+        FieldRef := RecRef.Field(FieldNo);
+        FieldRef.Value := 0D;
+    end;
+
+    local procedure NormalizarCampoFechaRecepcionRecordRef(var RecRef: RecordRef; FieldNo: Integer)
+    var
+        FieldRef: FieldRef;
+    begin
+        if TryValidarCampoFechaRecepcionRecordRef(RecRef, FieldNo) then
+            exit;
+        FieldRef := RecRef.Field(FieldNo);
+        FieldRef.Value := 0DT;
     end;
 
     [TryFunction]
-    local procedure TryConvertirFechaRecepcion(FechaRecepcionDateTime: DateTime; var FechaRecepcion: Date)
+    local procedure TryValidarCampoFechaRecordRef(var RecRef: RecordRef; FieldNo: Integer)
+    var
+        FieldRef: FieldRef;
+        Fecha: Date;
+        FechaComprobada: Date;
     begin
+        FieldRef := RecRef.Field(FieldNo);
+        Fecha := FieldRef.Value;
+        if Fecha = 0D then
+            exit;
+        FechaComprobada := CalcDate('<+0D>', Fecha);
+    end;
+
+    [TryFunction]
+    local procedure TryValidarCampoFechaRecepcionRecordRef(var RecRef: RecordRef; FieldNo: Integer)
+    var
+        FieldRef: FieldRef;
+        FechaRecepcionDateTime: DateTime;
+        FechaRecepcion: Date;
+    begin
+        FieldRef := RecRef.Field(FieldNo);
+        FechaRecepcionDateTime := FieldRef.Value;
+        if FechaRecepcionDateTime = 0DT then
+            exit;
         FechaRecepcion := DT2Date(FechaRecepcionDateTime);
+        if not TryFechaEsValida(FechaRecepcion) then
+            Error('');
     end;
 
     [TryFunction]
