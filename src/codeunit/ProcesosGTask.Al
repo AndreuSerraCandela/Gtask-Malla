@@ -669,6 +669,7 @@ codeunit 7001149 Procesos_GTask
         TimeSheetLine: Record "Time Sheet Line";
         TimeSheetHeader: Record "Time Sheet Header";
         MsgWA: Record "Mensaje WhatsApp";
+        Incidencia: Record Incidencias;
         NroAdj: Integer;
 
     begin
@@ -698,7 +699,21 @@ codeunit 7001149 Procesos_GTask
             If TimeSheetHeader.FindFirst() then
                 RecRef.GetTable(TimeSheetHeader);
         end;
+        If RecRef.Number = Database::Incidencias then begin
+            DocumentAttachment.SetRange("Table ID", Database::Incidencias);
+            DocumentAttachment.SetRange("No.", RecRef.Field(Incidencia.FieldNo("No.")).Value());
+            FlowFieldsEditable := true;
+        end;
 
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Document Attachment", 'OnAfterInitFieldsFromRecRef', '', false, false)]
+    local procedure DocAttOnAfterInitFieldsFromRecRef(var DocumentAttachment: Record "Document Attachment"; var RecRef: RecordRef)
+    var
+        Incidencia: Record Incidencias;
+    begin
+        if RecRef.Number = Database::Incidencias then
+            DocumentAttachment.Validate("No.", RecRef.Field(Incidencia.FieldNo("No.")).Value());
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Document Attachment Mgmt", 'OnAfterSetDocumentAttachmentFiltersForRecRefInternal', '', false, false)]
@@ -711,6 +726,7 @@ codeunit 7001149 Procesos_GTask
         TimeSheetLine: Record "Time Sheet Line";
         TimeSheetHeader: Record "Time Sheet Header";
         MensajeWA: Record "Mensaje WhatsApp";
+        Incidencia: Record Incidencias;
     begin
         If RecordRef.Number = Database::"User Task" then begin
             FieldRef := RecordRef.Field(UserTask.FieldNo("No."));
@@ -735,6 +751,11 @@ codeunit 7001149 Procesos_GTask
             RecNo := FieldRef.Value();
             DocumentAttachment.SetRange("No.", RecNo);
         end;
+        If RecordRef.Number = Database::Incidencias then begin
+            FieldRef := RecordRef.Field(Incidencia.FieldNo("No."));
+            RecNo := FieldRef.Value();
+            DocumentAttachment.SetRange("No.", RecNo);
+        end;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Document Attachment Mgmt", 'OnAfterTableHasNumberFieldPrimaryKey', '', false, false)]
@@ -744,6 +765,7 @@ codeunit 7001149 Procesos_GTask
         TimeSheetLine: Record "Time Sheet Line";
         TimeSheetHeader: Record "Time Sheet Header";
         MensajeWA: Record "Mensaje WhatsApp";
+        Incidencia: Record Incidencias;
     begin
         If TableNo = Database::"User Task" then begin
             Result := true;
@@ -760,6 +782,10 @@ codeunit 7001149 Procesos_GTask
         If TableNo = Database::"Time Sheet Header" then begin
             Result := true;
             FieldNo := TimeSheetHeader.FieldNo("No.");
+        end;
+        If TableNo = Database::Incidencias then begin
+            Result := true;
+            FieldNo := Incidencia.FieldNo("No.");
         end;
     end;
 

@@ -5974,8 +5974,16 @@ codeunit 7001148 GTask
         PuedeVer := false;
         if Vista = 'supervisar' then
             PuedeVer := EsSupervisorOrden
-        else
+        else begin
             PuedeVer := EsAsignado;
+            // El creador del dosier/petición o el creador de la tarea también pueden abrir la orden
+            // (p. ej. enlace desde dosiers.malla.es), aunque no sea el técnico asignado.
+            if not PuedeVer then
+                PuedeVer := UserTask."Created By" = Usuario."Id Usuario";
+            if not PuedeVer then
+                if IncidenciaPeticionDesdeParte(NoParte, IncidenciaDetalle) then
+                    PuedeVer := IncidenciaDetalle.Usuario = Usuario."Id Usuario";
+        end;
         if not PuedeVer then
             Error('No tiene permiso para ver esta orden.');
 
@@ -15374,6 +15382,7 @@ codeunit 7001148 GTask
     var
         Usuario: Record UsuariosGtask;
         NombreUsuario: Text;
+        TextoCompleto: Text;
         NoCorrectiva: Code[20];
     begin
         Clear(JsonLinea);
@@ -15384,11 +15393,12 @@ codeunit 7001148 GTask
                 NombreUsuario := Usuario.Nombre + ' ' + Usuario.Apellido;
         end;
         JsonLinea.Add('no', Incidencia."No.");
-        if Incidencia.Empresa <> '' then
-            JsonLinea.Add('empresa', Incidencia.Empresa)
-        else
-            JsonLinea.Add('empresa', CompanyName());
-        JsonLinea.Add('descripcion', Incidencia."Descripción");
+        // Empresa BC donde vive el dosier (CompanyName), no la del recurso.
+        JsonLinea.Add('empresa', CompanyName());
+        TextoCompleto := Incidencia.GetWorkDescription();
+        if DelChr(TextoCompleto, '<>', ' ') = '' then
+            TextoCompleto := Incidencia."Descripción";
+        JsonLinea.Add('descripcion', TextoCompleto);
         JsonLinea.Add('recurso', Incidencia.Recurso);
         JsonLinea.Add('tipo_elemento', Format(Incidencia."Tipo Elemento"));
         JsonLinea.Add('estado', Format(Incidencia.Estado));
@@ -15590,21 +15600,44 @@ codeunit 7001148 GTask
 
     local procedure GuardarAdjuntoDosier(var Incidencia: Record Incidencias; Contenido: Text; Nombre: Text)
     var
-        Base64Convert: Codeunit "Base64 Convert";
-        TempBlob: Codeunit "Temp Blob";
-        OutS: OutStream;
-        InS: InStream;
-        RecRef: RecordRef;
+        Control: Codeunit ControlProcesos;
+        FileManager: Codeunit "File Management";
         Doc: Record "Document Attachment";
+        Url: Text;
+        IdUrl: Integer;
+        Line: Integer;
+        NombreArchivo: Text;
+        Extension: Text;
     begin
-        Clear(TempBlob);
-        TempBlob.CreateOutStream(OutS);
-        Base64Convert.FromBase64(Contenido, OutS);
-        TempBlob.CreateInStream(InS);
-        if InS.Length = 0 then
-            Error('El adjunto está vacío.');
-        RecRef.GetTable(Incidencia);
-        Doc.SaveAttachmentFromStream(InS, RecRef, Nombre);
+        // Misma vía que imágenes/tareas (URL + Document Attachment).
+        // SaveAttachmentFromStream no rellena "No." en Incidencias sin subscriber.
+        NombreArchivo := Nombre;
+        if NombreArchivo = '' then
+            NombreArchivo := 'Adjunto_' + Format(CurrentDateTime, 0, 9);
+        Extension := FileManager.GetExtension(NombreArchivo);
+        Url := Control.FormBase64ToUrl(Contenido, NombreArchivo, IdUrl);
+        if (Url = '') or (IdUrl = 0) then
+            Error('No se pudo guardar el adjunto del dosier.');
+
+        Doc.SetRange("Table ID", Database::Incidencias);
+        Doc.SetRange("No.", Incidencia."No.");
+        if Doc.FindLast() then
+            Line := Doc.Id + 1
+        else
+            Line := 1;
+
+        Doc.Init();
+        Doc."Table ID" := Database::Incidencias;
+        Doc."No." := Incidencia."No.";
+        Doc."File Name" := CopyStr(NombreArchivo, 1, MaxStrLen(Doc."File Name"));
+        Doc."File Extension" := CopyStr(Extension, 1, MaxStrLen(Doc."File Extension"));
+        Doc."URL" := CopyStr(Url, 1, MaxStrLen(Doc."URL"));
+        Doc.ID_Url := IdUrl;
+        Doc."Attached Date" := CurrentDateTime;
+        repeat
+            Doc.Id := Line;
+            Line += 1;
+        until Doc.Insert(true);
     end;
 
     [ServiceEnabled]
