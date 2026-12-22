@@ -5658,6 +5658,7 @@ codeunit 7001148 GTask
         if TimeSheetHeader.FindSet() then
             repeat
                 if UserTask.Get(TimeSheetHeader.Tarea) then begin
+                    AsegurarTareaPropiaOrdenDosier(TimeSheetHeader, UserTask);
                     EsAsignado := UserTask."Assigned To" = Usuario."Id Usuario";
                     EsSupervisorOrden := Usuario.Supervisor and (UserTask.Supervisor = Usuario."Id Usuario");
                     OrdenFinalizada := LineasOrdenFinalizadas(TimeSheetHeader."No.");
@@ -5665,7 +5666,8 @@ codeunit 7001148 GTask
                     if Vista = 'supervisar' then
                         Incluir := EsSupervisorOrden and OrdenFinalizada
                     else
-                        Incluir := EsAsignado and not OrdenFinalizada;
+                        Incluir := (not OrdenFinalizada) and UsuarioPuedeEditarOrdenTrabajo(Usuario, UserTask, TimeSheetHeader) and
+                            (EsAsignado or (UserTask."Created By" = Usuario."Id Usuario") or UsuarioEsCreadorDosierOrden(Usuario, TimeSheetHeader."No."));
                     if Incluir then begin
                         Clear(JsonOrden);
                         AgregarOrdenListadoJson(TimeSheetHeader, JsonOrden);
@@ -5913,6 +5915,7 @@ codeunit 7001148 GTask
 
     /// <summary>
     /// Detalle para ordenes.malla.es. Entrada: {"idGtask":"...","no":"...","vista":"mias"|"supervisar"}.
+    /// En vista mias pueden abrir el asignado, el creador, el usuario del dosier y quien puede crear dosieres.
     /// </summary>
     [ServiceEnabled]
     procedure DetalleOrdenTrabajo(JsonText: Text): Text
@@ -5966,8 +5969,10 @@ codeunit 7001148 GTask
             Error('No se ha encontrado el usuario GTask %1.', IdGtask);
         if not TimeSheetHeader.Get(NoParte) then
             Error('No existe el parte de trabajo %1.', NoParte);
+        RepararVinculoOrdenDosierSiHaceFalta(TimeSheetHeader);
         if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
             Error('La orden no tiene tarea vinculada.');
+        AsegurarTareaPropiaOrdenDosier(TimeSheetHeader, UserTask);
 
         EsAsignado := UserTask."Assigned To" = Usuario."Id Usuario";
         EsSupervisorOrden := Usuario.Supervisor and (UserTask.Supervisor = Usuario."Id Usuario");
@@ -5983,6 +5988,10 @@ codeunit 7001148 GTask
             if not PuedeVer then
                 if IncidenciaPeticionDesdeParte(NoParte, IncidenciaDetalle) then
                     PuedeVer := IncidenciaDetalle.Usuario = Usuario."Id Usuario";
+            // Quien puede crear dosieres puede abrir la orden en consulta
+            // (p. ej. Toni Caldentey desde dosiers.malla.es), aunque no esté asignado.
+            if not PuedeVer then
+                PuedeVer := Usuario."Puede crear dosieres";
         end;
         if not PuedeVer then
             Error('No tiene permiso para ver esta orden.');
@@ -6038,7 +6047,8 @@ codeunit 7001148 GTask
             AgregarMediosDosierOrdenJson(IncidenciaDetalle, JsonAdjuntos);
         end;
         AgregarMediosTrabajoOrdenJson(TimeSheetHeader."No.", IncidenciaDetalle, JsonOrden);
-        if OrdenTrabajoEsFijacion(UserTask) then
+        // En órdenes nacidas de un dosier no mezclar la galería de una tarea de fijación ajena.
+        if OrdenTrabajoEsFijacion(UserTask) and (IncidenciaDetalle."Tipo Intervención" <> IncidenciaDetalle."Tipo Intervención"::Dosier) then
             AgregarImagenesFijacionOrdenJson(UserTask.OrdenFijacion, JsonAdjuntos);
         AgregarAdjuntosParteMediosJson(TimeSheetHeader."No.", JsonAdjuntos);
 
@@ -6077,8 +6087,8 @@ codeunit 7001148 GTask
         Clear(JsonOut);
         JsonOut.Add('success', true);
         JsonOut.Add('finalizada', OrdenFinalizada);
-        JsonOut.Add('puedeEditar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada);
-        JsonOut.Add('puedeFinalizar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada);
+        JsonOut.Add('puedeEditar', UsuarioPuedeEditarOrdenTrabajo(Usuario, UserTask, TimeSheetHeader) and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada);
+        JsonOut.Add('puedeFinalizar', UsuarioPuedeEditarOrdenTrabajo(Usuario, UserTask, TimeSheetHeader) and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada);
         JsonOut.Add('puedeValorar', EsSupervisorOrden and OrdenFinalizada and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto));
         JsonOut.Add('puedeFirmar', EsAsignado and (TimeSheetHeader.Estado = TimeSheetHeader.Estado::Abierto) and not OrdenFinalizada and not FirmaTecnicoTiene(TimeSheetHeader));
         JsonOut.Add('puedeSubirAdjuntos',
@@ -6250,10 +6260,12 @@ codeunit 7001148 GTask
             Error('No existe el parte de trabajo %1.', NoParte);
         if TimeSheetHeader.Estado <> TimeSheetHeader.Estado::Abierto then
             Error('Solo se puede editar una orden abierta.');
+        RepararVinculoOrdenDosierSiHaceFalta(TimeSheetHeader);
         if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
             Error('La orden no tiene tarea vinculada.');
-        if UserTask."Assigned To" <> Usuario."Id Usuario" then
-            Error('Solo el técnico asignado puede editar la orden.');
+        AsegurarTareaPropiaOrdenDosier(TimeSheetHeader, UserTask);
+        if not UsuarioPuedeEditarOrdenTrabajo(Usuario, UserTask, TimeSheetHeader) then
+            Error('No tiene permiso para editar esta orden.');
         if LineasOrdenFinalizadas(NoParte) then
             Error('La orden ya está finalizada y no se puede modificar.');
         if not JsonIn.Get('lineas', JsonToken) or not JsonToken.IsArray() then
@@ -6574,8 +6586,10 @@ codeunit 7001148 GTask
             Error('No existe el parte de trabajo %1.', NoParte);
         if TimeSheetHeader.Estado <> TimeSheetHeader.Estado::Abierto then
             Error('Solo se puede firmar una orden abierta.');
+        RepararVinculoOrdenDosierSiHaceFalta(TimeSheetHeader);
         if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
             Error('La orden no tiene tarea vinculada.');
+        AsegurarTareaPropiaOrdenDosier(TimeSheetHeader, UserTask);
         if UserTask."Assigned To" <> Usuario."Id Usuario" then
             Error('Solo el técnico asignado puede firmar la orden.');
         if FirmaTecnicoTiene(TimeSheetHeader) then
@@ -13322,11 +13336,17 @@ codeunit 7001148 GTask
             exit;
         IdQrOrden := IdQrOrdenTrabajo(Incidencia);
         if (Incidencia."Id_Tarea" <> 0) and UserTask.Get(Incidencia."Id_Tarea") then begin
-            if UserTask.IdQr <> IdQrOrden then begin
-                UserTask.IdQr := IdQrOrden;
-                UserTask.Modify(false);
+            if TareaAjenaAOrdenDosier(Incidencia, UserTask) then begin
+                Incidencia.Id_Tarea := 0;
+                Incidencia."ID Tarea Gtask" := '';
+                Incidencia.Modify(true);
+            end else begin
+                if UserTask.IdQr <> IdQrOrden then begin
+                    UserTask.IdQr := IdQrOrden;
+                    UserTask.Modify(false);
+                end;
+                exit;
             end;
-            exit;
         end;
         IdTarea := CrearTareaIncidencia(Incidencia);
         Incidencia.Get(Incidencia."No.");
@@ -13376,12 +13396,117 @@ codeunit 7001148 GTask
     local procedure BuscarTareaDeIncidencia(Incidencia: Record Incidencias; var UserTask: Record "User Task"): Boolean
     begin
         if (Incidencia.Id_Tarea <> 0) and UserTask.Get(Incidencia.Id_Tarea) then
-            exit(true);
+            if not TareaAjenaAOrdenDosier(Incidencia, UserTask) then
+                exit(true);
         if Incidencia."ID Tarea Gtask" = '' then
             exit(false);
         UserTask.Reset();
         UserTask.SetRange(Id_Tarea, Incidencia."ID Tarea Gtask");
-        exit(UserTask.FindFirst());
+        if not UserTask.FindFirst() then
+            exit(false);
+        exit(not TareaAjenaAOrdenDosier(Incidencia, UserTask));
+    end;
+
+    local procedure TareaAjenaAOrdenDosier(Incidencia: Record Incidencias; UserTask: Record "User Task"): Boolean
+    begin
+        if Incidencia."Tipo Intervención" <> Incidencia."Tipo Intervención"::Dosier then
+            exit(false);
+        // La OT del dosier usa siempre una tarea propia, con QR OT-{parte}.
+        // No reutilizar la tarea «Crear dosier», ni una de fijación, ni otra con el mismo número en Malla.
+        if UserTask.OrdenFijacion <> 0 then
+            exit(true);
+        if UserTask.TipoTarea = TipoTareaCrearDosier() then
+            exit(true);
+        if Incidencia."Parte Trabajo" = '' then
+            exit(true);
+        exit(UserTask.IdQr <> IdQrOrdenTrabajo(Incidencia));
+    end;
+
+    local procedure UsuarioEsCreadorDosierOrden(Usuario: Record UsuariosGtask; NoParte: Code[20]): Boolean
+    var
+        Incidencia: Record Incidencias;
+    begin
+        if not IncidenciaPeticionDesdeParte(NoParte, Incidencia) then
+            exit(false);
+        exit(Incidencia.Usuario = Usuario."Id Usuario");
+    end;
+
+    local procedure UsuarioPuedeEditarOrdenTrabajo(Usuario: Record UsuariosGtask; UserTask: Record "User Task"; TimeSheetHeader: Record "Time Sheet Header"): Boolean
+    begin
+        if UserTask."Assigned To" = Usuario."Id Usuario" then
+            exit(true);
+        if UserTask."Created By" = Usuario."Id Usuario" then
+            exit(true);
+        if Usuario."Puede crear dosieres" then
+            exit(true);
+        exit(UsuarioEsCreadorDosierOrden(Usuario, TimeSheetHeader."No."));
+    end;
+
+    local procedure RepararVinculoOrdenDosierSiHaceFalta(var TimeSheetHeader: Record "Time Sheet Header")
+    var
+        UserTask: Record "User Task";
+        Incidencia: Record Incidencias;
+    begin
+        Incidencia.SetRange("Parte Trabajo", TimeSheetHeader."No.");
+        Incidencia.SetRange("Tipo Intervención", Incidencia."Tipo Intervención"::Dosier);
+        if not Incidencia.FindFirst() then
+            exit;
+        if (TimeSheetHeader.Tarea <> 0) and UserTask.Get(TimeSheetHeader.Tarea) then begin
+            AsegurarTareaPropiaOrdenDosier(TimeSheetHeader, UserTask);
+            exit;
+        end;
+        if (Incidencia.Id_Tarea <> 0) and UserTask.Get(Incidencia.Id_Tarea) then
+            AsegurarTareaPropiaOrdenDosier(TimeSheetHeader, UserTask);
+    end;
+
+    local procedure AsegurarTareaPropiaOrdenDosier(var TimeSheetHeader: Record "Time Sheet Header"; var UserTask: Record "User Task")
+    var
+        Incidencia: Record Incidencias;
+        TareaOrigen: Record "User Task";
+        IdQrOriginal: Text[100];
+    begin
+        Incidencia.SetRange("Parte Trabajo", TimeSheetHeader."No.");
+        Incidencia.SetRange("Tipo Intervención", Incidencia."Tipo Intervención"::Dosier);
+        if not Incidencia.FindFirst() then
+            exit;
+        if not TareaAjenaAOrdenDosier(Incidencia, UserTask) then
+            exit;
+
+        TareaOrigen := UserTask;
+        if (TareaOrigen.OrdenFijacion <> 0) and (TareaOrigen.IdQr = IdQrOrdenTrabajo(Incidencia)) then begin
+            IdQrOriginal := IdQrOriginalTareaFijacion(TareaOrigen);
+            TareaOrigen.IdQr := IdQrOriginal;
+            TareaOrigen.Modify(false);
+            PublicarIdQrOrdenEnGtask(TareaOrigen);
+        end;
+
+        Incidencia.Id_Tarea := 0;
+        Incidencia."ID Tarea Gtask" := '';
+        Incidencia.Modify(true);
+        TimeSheetHeader.Tarea := 0;
+        TimeSheetHeader.Modify(true);
+
+        EstablecerCreadorOrdenGtask(Incidencia.ID_UsuarioGtask(Incidencia.Usuario));
+        CrearOrdenTrabajoIncidencia(Incidencia);
+        Incidencia.Get(Incidencia."No.");
+        TimeSheetHeader.Get(TimeSheetHeader."No.");
+        if not ResolverTareaVinculadaParte(TimeSheetHeader, UserTask) then
+            Error('La orden %1 no tiene tarea propia del dosier.', TimeSheetHeader."No.");
+        Commit();
+    end;
+
+    local procedure IdQrOriginalTareaFijacion(TareaOrigen: Record "User Task"): Text[100]
+    var
+        Hermana: Record "User Task";
+    begin
+        Hermana.SetRange(OrdenFijacion, TareaOrigen.OrdenFijacion);
+        Hermana.SetFilter(ID, '<>%1', TareaOrigen.ID);
+        if Hermana.FindSet() then
+            repeat
+                if (Hermana.IdQr <> '') and (CopyStr(Hermana.IdQr, 1, 3) <> 'OT-') then
+                    exit(CopyStr(Hermana.IdQr, 1, 100));
+            until Hermana.Next() = 0;
+        exit('');
     end;
 
     local procedure PublicarIdQrOrdenEnGtask(UserTask: Record "User Task")
@@ -13392,7 +13517,7 @@ codeunit 7001148 GTask
         JsonObj: JsonObject;
         Json: Text;
     begin
-        if (UserTask.Id_Tarea = '') or (UserTask.IdQr = '') then
+        if UserTask.Id_Tarea = '' then
             exit;
         CompanyInfo.Get();
         if CompanyInfo."Url Task" = '' then
@@ -15184,6 +15309,8 @@ codeunit 7001148 GTask
                 Incidencia.Empresa := CopyStr(Emplaz.CurrentCompany, 1, MaxStrLen(Incidencia.Empresa));
         end;
 
+        // Id_Tarea del dosier identifica la tarea «Crear dosier» de origen (duplicados).
+        // La OT no debe reutilizar esa tarea ni una de fijación: CrearOrdenTrabajoIncidencia crea la suya.
         if IdUserTaskBC <> 0 then
             Incidencia.Id_Tarea := IdUserTaskBC;
         AplicarMediosTrabajoJsonDosier(JsonIn, Incidencia);

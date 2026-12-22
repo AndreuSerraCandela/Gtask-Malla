@@ -228,7 +228,9 @@ table 7001250 "Incidencias"
 
         Gtask.DeleteTarea("ID Tarea Gtask");
         If UserTask.Get(Id_Tarea) then
-            UserTask.Delete();
+            // No borrar la tarea de fijación ni la de «Crear dosier» si el dosier quedó mal vinculado.
+            if (UserTask.OrdenFijacion = 0) and (UserTask.TipoTarea <> 'CREAR DOSIER') then
+                UserTask.Delete();
         Imagenes.SetRange("Nº Orden", "Nº Orden");
         Imagenes.SetRange("Es Incidencia", true);
         Imagenes.Deleteall(true);
