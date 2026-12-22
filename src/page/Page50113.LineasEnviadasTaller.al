@@ -347,7 +347,7 @@ page 50113 "Lineas Enviadas Taller"
                     ApplicationArea = All;
                     Caption = 'Observaciones Taller';
                     ToolTip = 'Observaciones de la línea de compra';
-                    Editable = EditableObservaciones;
+                    Editable = true;
                     StyleExpr = Color;
                     trigger OnValidate()
                     begin
@@ -565,11 +565,6 @@ page 50113 "Lineas Enviadas Taller"
     begin
         if Buffer."Line No." = 0 then
             exit;
-        if Buffer."Validar Cantidad recibida" then begin
-            if RaiseErrors then
-                Error('No se pueden modificar las observaciones cuando la cantidad recibida está validada.');
-            exit;
-        end;
 
         Empresa := Buffer."Empresa";
         if Empresa = '' then begin
@@ -591,8 +586,13 @@ page 50113 "Lineas Enviadas Taller"
 
         Cambio := false;
         if PurchaseLine."Observaciones" <> Buffer."Observaciones" then begin
-            PurchaseLine."Observaciones" := Buffer."Observaciones";
-            Cambio := true;
+            if Buffer."Validar Cantidad recibida" then begin
+                if RaiseErrors then
+                    Error('No se pueden modificar las observaciones cuando la cantidad recibida está validada.');
+            end else begin
+                PurchaseLine."Observaciones" := Buffer."Observaciones";
+                Cambio := true;
+            end;
         end;
         if PurchaseLine."Observaciones Taller" <> Buffer."Observaciones Taller" then begin
             PurchaseLine."Observaciones Taller" := Buffer."Observaciones Taller";
